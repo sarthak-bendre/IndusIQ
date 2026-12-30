@@ -1,0 +1,27 @@
+name: indusiq
+
+services:
+  oracle:
+    image: container-registry.oracle.com/database/free:23.26.4.0-lite
+    container_name: indusiq-oracle
+    environment:
+      ORACLE_PWD: ${ORACLE_ADMIN_PASSWORD:?Run python backend/scripts/create_env.py first}
+    ports:
+      # 127.0.0.1 keeps the database off the local network.
+      - "127.0.0.1:${ORACLE_PORT:-1521}:1521"
+    volumes:
+      - oracle-data:/opt/oracle/oradata
+      - ./database/startup:/opt/oracle/scripts/startup:ro
+    healthcheck:
+      # The image's own check passes just before the administrator password is set,
+      # so also wait for the file that mark-ready.sh creates.
+      test: ["CMD-SHELL", "test -f /tmp/indusiq-ready && /opt/oracle/scripts/base/checkDBStatus.sh >/dev/null"]
+      start_period: 180s
+      start_interval: 3s
+      interval: 15s
+      timeout: 30s
+      retries: 4
+    stop_grace_period: 60s
+
+volumes:
+  oracle-data:

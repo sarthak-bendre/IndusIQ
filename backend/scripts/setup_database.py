@@ -1,0 +1,110 @@
+"""Create the IndusIQ tablespace and its two database users.
+
+INDUSIQ_OWNER owns the tables and runs migrations.
+INDUSIQ_APP runs the API and can only log in until a migration grants it more.
+
+Safe to run again: existing users keep their data, and their passwords and
+privileges are reset to match backend/.env and the lists below.
+"""
+
+import os
+import re
+import sys
+from pathlib import Path
+
+import oracledb
+from dotenv import dotenv_values, load_dotenv
+
+ROOT = Path(__file__).resolve().parents[2]
+
+OWNER_PRIVILEGES = (
+    "CREATE SESSION",
+    "CREATE TABLE",
+    "CREATE VIEW",
+    "CREATE SEQUENCE",
+    "CREATE PROCEDURE",
+    "CREATE TRIGGER",
+)
+APP_PRIVILEGES = ("CREATE SESSION",)
+TABLESPACE = "INDUSIQ_DATA"
+
+
+def safe_identifier(name: str) -> str:
+    """Oracle cannot bind a user name, so allow only plain identifiers."""
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,127}", name):
+        raise ValueError(f"Not a valid database user name: {name!r}")
+    return name.upper()
+
+
+def safe_password(password: str) -> str:
+    """Oracle cannot bind a password either, so reject anything that could end the quotes."""
+    if not password or '"' in password or "\n" in password or "\0" in password:
+        raise ValueError("A password is empty or contains a double quote or line break")
+    return password
+
+
+def ensure_tablespace(cursor) -> str:
+    """Keep IndusIQ tables out of SYSTEM, which is this image's default tablespace."""
+    cursor.execute("SELECT COUNT(*) FROM dba_tablespaces WHERE tablespace_name = :name", name=TABLESPACE)
+    if cursor.fetchone()[0]:
+        return "already exists"
+
+    cursor.execute("SELECT file_name FROM dba_data_files WHERE tablespace_name = 'SYSTEM' FETCH FIRST ROW ONLY")
+    folder = cursor.fetchone()[0].rsplit("/", 1)[0]
+    # Oracle Free allows 12 GB of user data, so stop a little below that.
+    cursor.execute(
+        f"CREATE TABLESPACE {TABLESPACE} DATAFILE '{folder}/indusiq_data01.dbf' "
+        "SIZE 100M AUTOEXTEND ON NEXT 50M MAXSIZE 10G"
+    )
+    return "created"
+
+
+def ensure_user(cursor, name: str, password: str, privileges: tuple[str, ...], quota: bool) -> str:
+    name, password = safe_identifier(name), safe_password(password)
+    cursor.execute("SELECT COUNT(*) FROM dba_users WHERE username = :name", name=name)
+    exists = cursor.fetchone()[0] > 0
+
+    verb = "ALTER" if exists else "CREATE"
+    cursor.execute(
+        f'{verb} USER {name} IDENTIFIED BY "{password}" DEFAULT TABLESPACE {TABLESPACE} ACCOUNT UNLOCK'
+    )
+
+    cursor.execute("SELECT privilege FROM dba_sys_privs WHERE grantee = :name", name=name)
+    for (privilege,) in cursor.fetchall():
+        if privilege not in privileges:
+            cursor.execute(f"REVOKE {privilege} FROM {name}")
+    cursor.execute(f"GRANT {', '.join(privileges)} TO {name}")
+
+    if quota:
+        cursor.execute(f"ALTER USER {name} QUOTA UNLIMITED ON {TABLESPACE}")
+    return "updated" if exists else "created"
+
+
+def main() -> int:
+    load_dotenv(ROOT / "backend" / ".env")
+    # Read separately so the administrator password never enters the environment.
+    admin_password = dotenv_values(ROOT / ".env").get("ORACLE_ADMIN_PASSWORD")
+    if not admin_password or not os.getenv("DB_DSN"):
+        print("Missing settings. Run: python backend/scripts/create_env.py", file=sys.stderr)
+        return 1
+
+    try:
+        with oracledb.connect(
+            user="SYSTEM", password=admin_password, dsn=os.environ["DB_DSN"], tcp_connect_timeout=10
+        ) as connection, connection.cursor() as cursor:
+            print(f"{TABLESPACE}: {ensure_tablespace(cursor)}")
+            for prefix, privileges, quota in (
+                ("DB_OWNER", OWNER_PRIVILEGES, True),
+                ("DB_APP", APP_PRIVILEGES, False),
+            ):
+                user = os.environ[f"{prefix}_USER"]
+                result = ensure_user(cursor, user, os.environ[f"{prefix}_PASSWORD"], privileges, quota)
+                print(f"{user}: {result} ({', '.join(privileges)})")
+    except oracledb.Error as error:
+        print(f"Database setup failed: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
