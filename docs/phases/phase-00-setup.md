@@ -48,6 +48,8 @@ insert and read on them, and never update or delete.
 The administrator password is in the root `.env`, not in `backend/.env`, so the API never holds it.
 Neither file is committed.
 
+Phase 1 added a second pair, `INDUSIQ_TEST_OWNER` and `INDUSIQ_TEST_APP`, for the automated tests.
+
 ## Choices made in this phase
 
 - **Lite image.** Oracle's lite image is a 0.9 GB download instead of 2.1 GB. It leaves out the
@@ -60,7 +62,8 @@ Neither file is committed.
 
 ## Tests
 
-`backend\.venv\Scripts\python -m pytest backend` runs 17 tests:
+This phase added 17 tests. `backend\.venv\Scripts\python -m pytest backend` runs them, along with the
+tests from later phases:
 
 - 12 unit tests: password generation, `.env` files are never overwritten, unsafe names are rejected.
 - 5 integration tests on real Oracle: both users connect, tables stay out of `SYSTEM`, the app user
@@ -81,7 +84,7 @@ Neither file is committed.
 - [ ] The environment check shows no `[FAIL]`
 - [ ] `docker compose ps` shows `healthy`
 - [ ] The gate prints `Phase 0 gate passed`
-- [ ] All 17 tests pass
+- [ ] All tests pass
 - [ ] `git status` does not list any `.env` file
 
 Commit message: `Phase 0: project setup, Oracle container and database users`

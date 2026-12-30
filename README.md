@@ -6,7 +6,8 @@ become purchase requests, and inspected deliveries update stock.
 
 **Stack:** React, FastAPI, Oracle AI Database 26ai Free, Docker.
 
-**Status:** Phase 0 of 12 (setup) is complete. There is no application to open yet.
+**Status:** Phases 0 (setup) and 1 (app skeleton) of the 0 to 12 roadmap are complete. The app
+opens and shows whether the API and the database are working. Login comes next.
 
 ## Set up on Windows
 
@@ -21,21 +22,45 @@ backend\.venv\Scripts\python backend\scripts\create_env.py
 docker compose up -d --wait
 backend\.venv\Scripts\python backend\scripts\setup_database.py
 backend\.venv\Scripts\python backend\scripts\check_oracle.py
+backend\.venv\Scripts\python -m alembic -c backend\alembic.ini upgrade head
+npm --prefix frontend ci
 ```
 
-The last command prints the Oracle version and `Phase 0 gate passed`. The first
-`docker compose up` downloads about 0.9 GB.
+The first `docker compose up` downloads about 0.9 GB.
 
-Details, tests and fixes for common errors: [Phase 0 guide](docs/phases/phase-00-setup.md).
+## Run it
+
+Start Oracle with `docker compose up -d --wait`, then use two terminals, both starting in the
+project folder.
+
+Terminal 1, the API:
+
+```powershell
+cd backend
+.venv\Scripts\python -m uvicorn app.main:create_app --factory --reload --reload-dir app
+```
+
+Terminal 2, the web page:
+
+```powershell
+cd frontend
+npm run dev
+```
+
+Open <http://localhost:5173>. The API reference is at <http://localhost:8000/docs>.
 
 ## Everyday commands
+
+Run these from the project folder.
 
 | Task | Command |
 | --- | --- |
 | Start Oracle | `docker compose up -d --wait` |
 | Stop Oracle, keep the data | `docker compose down` |
-| Run all tests | `backend\.venv\Scripts\python -m pytest backend` |
-| Run tests that need no database | `backend\.venv\Scripts\python -m pytest backend -m "not integration"` |
+| Apply new migrations | `backend\.venv\Scripts\python -m alembic -c backend\alembic.ini upgrade head` |
+| Run all backend tests | `backend\.venv\Scripts\python -m pytest backend` |
+| Run backend tests that need no database | `backend\.venv\Scripts\python -m pytest backend -m "not integration"` |
+| Run frontend tests | `npm --prefix frontend test` |
 
 `docker compose down -v` also deletes the database.
 
@@ -44,9 +69,10 @@ Details, tests and fixes for common errors: [Phase 0 guide](docs/phases/phase-00
 | Path | Contents |
 | --- | --- |
 | `backend/app/` | FastAPI service: `api` calls `services`, which call `repositories` |
+| `backend/migrations/` | Versioned database changes |
 | `backend/scripts/` | Database setup and checks |
 | `backend/tests/` | `unit` needs nothing running; `integration` needs Oracle |
 | `database/startup/` | Script the Oracle container runs when it starts |
-| `docs/phases/` | One guide per phase |
-| `frontend/` | React app, added in Phase 1 |
+| `docs/phases/` | One guide per phase: [0, setup](docs/phases/phase-00-setup.md) and [1, app skeleton](docs/phases/phase-01-app-skeleton.md) |
+| `frontend/src/` | React app, with one folder per business feature |
 | `scripts/` | Checks for the development PC |

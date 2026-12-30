@@ -1,7 +1,9 @@
-"""Create the IndusIQ tablespace and its two database users.
+"""Create the IndusIQ tablespace and its database users.
 
 INDUSIQ_OWNER owns the tables and runs migrations.
 INDUSIQ_APP runs the API and can only log in until a migration grants it more.
+INDUSIQ_TEST_OWNER and INDUSIQ_TEST_APP are the same pair for the automated tests,
+which drop and rebuild their tables and must never touch the development data.
 
 Safe to run again: existing users keep their data, and their passwords and
 privileges are reset to match backend/.env and the lists below.
@@ -27,6 +29,8 @@ OWNER_PRIVILEGES = (
 )
 APP_PRIVILEGES = ("CREATE SESSION",)
 TABLESPACE = "INDUSIQ_DATA"
+TEST_OWNER = "INDUSIQ_TEST_OWNER"
+TEST_APP = "INDUSIQ_TEST_APP"
 
 
 def safe_identifier(name: str) -> str:
@@ -93,12 +97,15 @@ def main() -> int:
             user="SYSTEM", password=admin_password, dsn=os.environ["DB_DSN"], tcp_connect_timeout=10
         ) as connection, connection.cursor() as cursor:
             print(f"{TABLESPACE}: {ensure_tablespace(cursor)}")
-            for prefix, privileges, quota in (
-                ("DB_OWNER", OWNER_PRIVILEGES, True),
-                ("DB_APP", APP_PRIVILEGES, False),
+            owner_password = os.environ["DB_OWNER_PASSWORD"]
+            app_password = os.environ["DB_APP_PASSWORD"]
+            for user, password, privileges, quota in (
+                (os.environ["DB_OWNER_USER"], owner_password, OWNER_PRIVILEGES, True),
+                (os.environ["DB_APP_USER"], app_password, APP_PRIVILEGES, False),
+                (TEST_OWNER, owner_password, OWNER_PRIVILEGES, True),
+                (TEST_APP, app_password, APP_PRIVILEGES, False),
             ):
-                user = os.environ[f"{prefix}_USER"]
-                result = ensure_user(cursor, user, os.environ[f"{prefix}_PASSWORD"], privileges, quota)
+                result = ensure_user(cursor, user, password, privileges, quota)
                 print(f"{user}: {result} ({', '.join(privileges)})")
     except oracledb.Error as error:
         print(f"Database setup failed: {error}", file=sys.stderr)

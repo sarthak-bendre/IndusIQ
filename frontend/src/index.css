@@ -1,0 +1,64 @@
+@import '@fontsource-variable/archivo/wdth.css';
+@import 'tailwindcss';
+
+/*
+ * Layout blue is the fluid machinists paint on metal before marking it out.
+ * Red, amber and green are kept for status, so nothing else on screen uses them.
+ */
+@theme {
+  --font-sans: 'Archivo Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-layout: #2a2b7a;
+  --color-layout-deep: #1f205e;
+  --color-scribe: #c9cbf2;
+  --color-steel: #cfd6dd;
+  --color-floor: #eef1f4;
+  --color-ink: #1c1d3b;
+  --color-ink-soft: #565a78;
+
+  --color-lamp-red: #e5483d;
+  --color-lamp-amber: #f2b01e;
+  --color-lamp-green: #2fb36a;
+}
+
+@layer base {
+  body {
+    background: var(--color-floor);
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-layout);
+    outline-offset: 2px;
+  }
+}
+
+@utility wide-heading {
+  font-stretch: 112%;
+  font-weight: 680;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+/* A lamp blinks three times when the status changes, then stays lit. */
+@keyframes lamp-change {
+  0%,
+  40%,
+  80% {
+    opacity: 0.25;
+  }
+  20%,
+  60%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@utility animate-lamp-change {
+  animation: lamp-change 1.2s ease-in-out 1;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}

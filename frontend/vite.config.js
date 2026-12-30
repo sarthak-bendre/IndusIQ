@@ -1,0 +1,25 @@
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import { loadEnv } from 'vite';
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig(({ mode }) => {
+  // This runs in Node only. The browser never sees API_PROXY_TARGET.
+  const env = loadEnv(mode, import.meta.dirname, 'API_');
+
+  return {
+    plugins: [react(), tailwindcss()],
+    server: {
+      port: 5173,
+      strictPort: true,
+      proxy: {
+        '/api': env.API_PROXY_TARGET || 'http://127.0.0.1:8000',
+      },
+    },
+    test: {
+      environment: 'jsdom',
+      globals: true,
+      setupFiles: './src/setupTests.js',
+    },
+  };
+});
