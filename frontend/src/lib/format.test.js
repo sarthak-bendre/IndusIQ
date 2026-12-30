@@ -1,4 +1,4 @@
-import { formatMoney, formatQuantity, oneUnit } from './format.js';
+import { formatChange, formatMoney, formatQuantity, oneUnit } from './format.js';
 
 test('money uses Indian grouping and keeps every digit', () => {
   expect(formatMoney('1450')).toBe('₹1,450.00');
@@ -10,5 +10,7 @@ test('money uses Indian grouping and keeps every digit', () => {
 test('quantities show their unit', () => {
   expect(formatQuantity('1000', 'pcs')).toBe('1,000 pcs');
   expect(formatQuantity('0.125', 'kg')).toBe('0.125 kg');
+  expect(formatChange('1000', 'pcs')).toBe('+1,000 pcs');
+  expect(formatChange('-2.5', 'kg')).toBe('-2.5 kg');
   expect([oneUnit('pcs'), oneUnit('kg')]).toEqual(['piece', 'kg']);
 });

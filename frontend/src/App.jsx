@@ -8,6 +8,9 @@ import AdminLayout, { AdminStart } from './features/admin/AdminLayout.jsx';
 import AuditLogPage from './features/admin/AuditLogPage.jsx';
 import RolesPage from './features/admin/RolesPage.jsx';
 import UsersPage from './features/admin/UsersPage.jsx';
+import MovementsPage from './features/inventory/MovementsPage.jsx';
+import StockLayout from './features/inventory/StockLayout.jsx';
+import StockPage from './features/inventory/StockPage.jsx';
 import { CAN_VIEW_MATERIALS, CAN_VIEW_SUPPLIERS } from './features/masterdata/access.js';
 import MaterialPage from './features/masterdata/MaterialPage.jsx';
 import MaterialsPage from './features/masterdata/MaterialsPage.jsx';
@@ -29,6 +32,12 @@ export default function App() {
           {/* The dashboard takes over "/" in Phase 8. */}
           <Route index element={<Navigate to="/account" replace />} />
           <Route path="account" element={<AccountPage />} />
+          <Route element={<ProtectedRoute anyOf={['stock.view']} />}>
+            <Route path="inventory" element={<StockLayout />}>
+              <Route index element={<StockPage />} />
+              <Route path="movements" element={<MovementsPage />} />
+            </Route>
+          </Route>
           <Route element={<ProtectedRoute anyOf={CAN_VIEW_MATERIALS} />}>
             <Route path="materials" element={<MaterialsPage />} />
             <Route path="materials/:materialId" element={<MaterialPage />} />

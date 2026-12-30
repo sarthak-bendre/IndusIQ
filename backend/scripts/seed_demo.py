@@ -1,4 +1,4 @@
-"""Add made-up master data for a pump manufacturer. Every company here is invented.
+"""Add made-up master data and stock for a pump manufacturer. Every name here is invented.
 
 Safe to run again: records that already exist are left as they are.
 """
@@ -6,7 +6,10 @@ Safe to run again: records that already exist are left as they are.
 import sys
 from decimal import Decimal
 from pathlib import Path
+from secrets import token_urlsafe
+from uuid import uuid4
 
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -15,8 +18,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # Makes "app" impo
 from app.core.config import Settings
 from app.core.errors import AppError, first_line
 from app.db.session import create_db_engine
+from app.models import Material, Role, User, Warehouse
+from app.repositories.inventory import has_balance
+from app.schemas.inventory import AdjustmentCreate, IssueCreate, ReceiptCreate, TransferCreate
 from app.schemas.master_data import MaterialCreate, SupplierCreate, SupplierMaterialCreate, WarehouseCreate
-from app.services import materials, suppliers, warehouses
+from app.schemas.users import UserCreate
+from app.services import inventory, materials, suppliers, warehouses
+from app.services.users import create_user
 
 # code, name, unit, standard cost, safety stock
 MATERIALS = {
@@ -226,9 +234,32 @@ SUPPLIERS = [
 ]
 
 
+# Every material starts with three times its safety stock, except these.
+OPENING_STOCK = {"BRG-6205": "120", "SEA-MEC-25": "9", "CST-IMP-160": "6", "LUB-GRS-EP2": "12.5"}
+MAIN_STORE = "WH-MAIN"
+STORES = {
+    "Bearings": "WH-FAST",
+    "Seals": "WH-FAST",
+    "Fasteners": "WH-FAST",
+    "Castings": "WH-YARD",
+    "Sheet and bar": "WH-YARD",
+}
+# material code, from, to, quantity
+TRANSFERS = [
+    ("BRG-6205", "WH-FAST", "WH-PROD", "40"),
+    ("SEA-ORG-50", "WH-FAST", "WH-PROD", "100"),
+    ("FST-M10-40", "WH-FAST", "WH-PROD", "400"),
+]
+# material code, warehouse, quantity
+ISSUES = [("SEA-ORG-50", "WH-PROD", "24"), ("FST-M10-40", "WH-PROD", "96")]
+# material code, warehouse, counted quantity, reason
+COUNTS = [("PNT-ENM-BLU", "WH-MAIN", "118", "Regular count, one tin had leaked")]
+STOREKEEPER = ("Ganesh Jadhav (demo)", "ganesh.jadhav@example.com")
+
+
 def seed(session: Session) -> dict[str, int]:
     """Return how many records of each kind were added."""
-    added = {"materials": 0, "warehouses": 0, "suppliers": 0, "supplier materials": 0}
+    added = {"materials": 0, "warehouses": 0, "suppliers": 0, "supplier materials": 0, "stock movements": 0}
     material_ids = {}
 
     for category, rows in MATERIALS.items():
@@ -269,7 +300,80 @@ def seed(session: Session) -> dict[str, int]:
             )
             suppliers.add_material(session, None, supplier.supplier_id, offer)
             added["supplier materials"] += 1
+    added["stock movements"] = _seed_stock(session)
     return added
+
+
+def _seed_stock(session: Session) -> int:
+    """Give stock to the sample materials that never had any. Returns the number of movements."""
+    stores = {code: STORES.get(category, MAIN_STORE) for category, rows in MATERIALS.items() for code, *_ in rows}
+    safety = {code: Decimal(amount) for rows in MATERIALS.values() for code, *_, amount in rows}
+    new = {
+        material.material_code: material.material_id
+        for material in session.scalars(select(Material).where(Material.material_code.in_(stores)))
+        if material.is_active and not has_balance(session, material.material_id)
+    }
+    if not new:
+        return 0
+    warehouse_ids = dict(session.execute(select(Warehouse.warehouse_code, Warehouse.warehouse_id)).all())
+    user_id = _storekeeper(session)
+    changes = []
+
+    def act(action, data) -> None:
+        changes.append(action(session, user_id, uuid4().hex, data))
+
+    for code, material_id in sorted(new.items()):
+        data = ReceiptCreate(
+            material_id=material_id,
+            warehouse_id=warehouse_ids[stores[code]],
+            quantity=Decimal(OPENING_STOCK.get(code, 3 * safety[code])),
+            reason="Opening stock",
+        )
+        act(inventory.receive, data)
+    for code, source, target, quantity in TRANSFERS:
+        if code in new:
+            data = TransferCreate(
+                material_id=new[code],
+                from_warehouse_id=warehouse_ids[source],
+                to_warehouse_id=warehouse_ids[target],
+                quantity=Decimal(quantity),
+                reason="Refill the production line",
+            )
+            act(inventory.transfer, data)
+    for code, warehouse, quantity in ISSUES:
+        if code in new:
+            data = IssueCreate(
+                material_id=new[code],
+                warehouse_id=warehouse_ids[warehouse],
+                quantity=Decimal(quantity),
+                reason="Used in production",
+                reference="Job card 2041",
+            )
+            act(inventory.issue, data)
+    for code, warehouse, counted, reason in COUNTS:
+        if code in new:
+            data = AdjustmentCreate(
+                material_id=new[code],
+                warehouse_id=warehouse_ids[warehouse],
+                counted_quantity=Decimal(counted),
+                expected_quantity=3 * safety[code],
+                reason=reason,
+            )
+            act(inventory.adjust, data)
+    return sum(len(change.movements) for change in changes)
+
+
+def _storekeeper(session: Session) -> int:
+    """Every movement names a person, so the sample needs one.
+
+    Nobody knows this account's password. An administrator can set one to sign in as them.
+    """
+    name, email = STOREKEEPER
+    if user_id := session.scalar(select(User.user_id).where(User.email == email)):
+        return user_id
+    role_id = session.scalar(select(Role.role_id).where(Role.role_name == "Store/Warehouse Executive"))
+    data = UserCreate(name=name, email=email, role_id=role_id, password=token_urlsafe(32))
+    return create_user(session, None, data).user_id
 
 
 def _add(session: Session, create):

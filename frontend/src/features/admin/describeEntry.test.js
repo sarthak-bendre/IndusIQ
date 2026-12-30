@@ -5,6 +5,11 @@ test('says what happened in words', () => {
   expect(describeEntry(entry)).toBe('Deactivated user Asha Patil');
 });
 
+test('names stock actions', () => {
+  const entry = { entity_type: 'stock', action: 'transferred', entity_name: 'BRG-6205 from WH-FAST to WH-PROD' };
+  expect(describeEntry(entry)).toBe('Moved stock BRG-6205 from WH-FAST to WH-PROD');
+});
+
 test('still shows actions that later phases add', () => {
   expect(describeEntry({ entity_type: 'goods_receipt', action: 'signed_off', entity_id: '9', entity_name: null })).toBe(
     'signed off goods receipt 9',

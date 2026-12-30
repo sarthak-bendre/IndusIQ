@@ -3,11 +3,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from app.api.access import require_permission
+from app.api.inventory import StockReader
 from app.api.suppliers import SupplierReader
 from app.core.permissions import PermissionCode
 from app.db.session import SessionDep
 from app.schemas.auth import CurrentUser
 from app.schemas.common import Page, PageDep, SearchText
+from app.schemas.inventory import MaterialStock
 from app.schemas.master_data import (
     MaterialCreate,
     MaterialOut,
@@ -15,7 +17,7 @@ from app.schemas.master_data import (
     MaterialUpdate,
     SupplierMaterialOut,
 )
-from app.services import materials, suppliers
+from app.services import inventory, materials, suppliers
 
 router = APIRouter(prefix="/materials", tags=["Materials"])
 
@@ -54,6 +56,12 @@ def list_suppliers_of_material(
 ) -> Page[SupplierMaterialOut]:
     """Who sells this material, sorted by supplier name."""
     return suppliers.list_suppliers_of_material(session, user, material_id, page)
+
+
+@router.get("/{material_id}/stock")
+def get_material_stock(_user: StockReader, session: SessionDep, material_id: int) -> MaterialStock:
+    """The total, and how much is in each warehouse."""
+    return inventory.get_material_stock(session, material_id)
 
 
 @router.post("", status_code=201)

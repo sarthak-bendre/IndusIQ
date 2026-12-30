@@ -6,6 +6,7 @@ import ErrorMessage from '../components/ErrorMessage.jsx';
 import { CAN_VIEW_MATERIALS, CAN_VIEW_SUPPLIERS } from '../features/masterdata/access.js';
 
 const LINKS = [
+  { to: '/inventory', label: 'Stock', permissions: ['stock.view'] },
   { to: '/materials', label: 'Materials', permissions: CAN_VIEW_MATERIALS },
   { to: '/warehouses', label: 'Warehouses', permissions: CAN_VIEW_MATERIALS },
   { to: '/suppliers', label: 'Suppliers', permissions: CAN_VIEW_SUPPLIERS },

@@ -11,7 +11,7 @@ import FormField from '../../components/FormField.jsx';
 import { formatMoney, formatQuantity } from '../../lib/format.js';
 import { useUrlFilters } from '../../lib/useUrlFilters.js';
 import { MaterialDialog } from './dialogs.jsx';
-import { useList, useRecord } from './hooks.js';
+import { useList, useRecord } from '../../lib/records.js';
 
 const COLUMNS = [
   {

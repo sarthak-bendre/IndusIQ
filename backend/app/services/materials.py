@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError
 from app.core.permissions import SEES_STANDARD_COST
 from app.models import Material
-from app.repositories import master_data
+from app.repositories import inventory, master_data
 from app.schemas.auth import CurrentUser
 from app.schemas.common import Page, PageRequest, to_page
 from app.schemas.master_data import MaterialCreate, MaterialOut, MaterialUpdate, Unit
@@ -72,8 +72,10 @@ def update_material(session: Session, user: CurrentUser, material_id: int, data:
         changes["category"] = _known_spelling(session, changes["category"])
 
     unit = changes.get("unit", material.unit)
-    if unit != material.unit and master_data.has_suppliers(session, material_id):
-        message = f"Suppliers already quote prices for {material.unit}. Add a new material instead."
+    if unit != material.unit and (
+        master_data.has_suppliers(session, material_id) or inventory.has_balance(session, material_id)
+    ):
+        message = f"Prices or stock are already recorded in {material.unit}. Add a new material instead."
         raise AppError("unit_in_use", message, fields={"unit": message})
     check_whole(
         unit,

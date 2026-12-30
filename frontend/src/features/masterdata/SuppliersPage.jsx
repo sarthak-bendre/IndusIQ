@@ -8,7 +8,7 @@ import DataTable from '../../components/DataTable.jsx';
 import { SearchBox, StatusFilter } from '../../components/filters.jsx';
 import { useUrlFilters } from '../../lib/useUrlFilters.js';
 import { SupplierDialog } from './dialogs.jsx';
-import { useList } from './hooks.js';
+import { useList } from '../../lib/records.js';
 
 const COLUMNS = [
   {

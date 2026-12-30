@@ -19,6 +19,14 @@ from scripts.setup_database import TEST_APP, TEST_OWNER
 PASSWORD = "correct horse battery"
 
 
+def unique(prefix):
+    return f"{prefix}-{uuid4().hex[:10]}".upper()
+
+
+def error_of(response):
+    return response.json()["error"]
+
+
 @pytest.fixture(scope="session")
 def app_settings():
     return Settings(db_app_user=TEST_APP, db_owner_user=TEST_OWNER)
@@ -109,3 +117,42 @@ def sign_in(client, add_user):
         return browser
 
     return sign_in_as
+
+
+@pytest.fixture(scope="module")
+def browsers(client):
+    """Signed-in users by role, created once for this file."""
+    return {}
+
+
+@pytest.fixture
+def as_role(browsers, sign_in):
+    def get(role):
+        if role not in browsers:
+            browsers[role] = sign_in(role)
+        return browsers[role]
+
+    return get
+
+
+@pytest.fixture
+def admin(as_role):
+    return as_role("Administrator")
+
+
+@pytest.fixture
+def new_material(admin):
+    def create(**changes):
+        data = {
+            "material_code": unique("MAT"),
+            "material_name": "Test bearing",
+            "category": "Bearings",
+            "unit": "pcs",
+            "standard_cost": "180.50",
+            **changes,
+        }
+        response = admin.post("/api/materials", json=data)
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    return create

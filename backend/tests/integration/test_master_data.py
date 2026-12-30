@@ -1,69 +1,23 @@
 import time
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
-from uuid import uuid4
 
 import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import DatabaseError
 
 from app.models import Material, Supplier, SupplierMaterial
+from app.repositories.inventory import find_mismatches
 from app.services import suppliers
-from scripts.seed_demo import MATERIALS, SUPPLIERS, WAREHOUSES, seed
+from scripts.seed_demo import COUNTS, ISSUES, MATERIALS, SUPPLIERS, TRANSFERS, WAREHOUSES, seed
+from tests.integration.conftest import error_of, unique
 
 pytestmark = pytest.mark.integration
-
-
-def unique(prefix):
-    return f"{prefix}-{uuid4().hex[:10]}".upper()
-
-
-def error_of(response):
-    return response.json()["error"]
-
-
-@pytest.fixture(scope="module")
-def browsers(client):
-    """Signed-in users by role, created once for this file."""
-    return {}
-
-
-@pytest.fixture
-def as_role(browsers, sign_in):
-    def get(role):
-        if role not in browsers:
-            browsers[role] = sign_in(role)
-        return browsers[role]
-
-    return get
-
-
-@pytest.fixture
-def admin(as_role):
-    return as_role("Administrator")
 
 
 @pytest.fixture
 def buyer(as_role):
     return as_role("Procurement Manager")
-
-
-@pytest.fixture
-def new_material(admin):
-    def create(**changes):
-        data = {
-            "material_code": unique("MAT"),
-            "material_name": "Test bearing",
-            "category": "Bearings",
-            "unit": "pcs",
-            "standard_cost": "180.50",
-            **changes,
-        }
-        response = admin.post("/api/materials", json=data)
-        assert response.status_code == 201, response.text
-        return response.json()
-
-    return create
 
 
 @pytest.fixture
@@ -356,8 +310,10 @@ def test_the_sample_data_is_complete_and_can_be_run_twice(db):
             "warehouses": len(WAREHOUSES),
             "suppliers": len(SUPPLIERS),
             "supplier materials": offers,
+            "stock movements": sum(map(len, MATERIALS.values())) + 2 * len(TRANSFERS) + len(ISSUES) + len(COUNTS),
         }
         assert set(seed(session).values()) == {0}
+        assert find_mismatches(session) == []
         cheapest = session.scalar(
             select(func.min(SupplierMaterial.unit_price))
             .join(SupplierMaterial.material)

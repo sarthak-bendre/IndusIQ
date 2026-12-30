@@ -24,6 +24,13 @@ export function formatQuantity(value, unit) {
   return `${quantity.format(value)} ${unit}`;
 }
 
+const change = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 3, signDisplay: 'always' });
+
+/** "+40 pcs" or "-24 pcs". */
+export function formatChange(value, unit) {
+  return `${change.format(value)} ${unit}`;
+}
+
 /** The API sends UTC; people read their own local time. */
 export function formatTime(value) {
   return time.format(new Date(value));

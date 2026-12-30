@@ -12,6 +12,10 @@ const VERBS = {
   updated: 'Edited',
   activated: 'Activated',
   deactivated: 'Deactivated',
+  received: 'Received',
+  issued: 'Issued',
+  transferred: 'Moved',
+  adjusted: 'Corrected',
 };
 
 const words = (name) => name.replaceAll('_', ' ');

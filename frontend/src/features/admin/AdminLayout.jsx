@@ -1,6 +1,7 @@
-import { Navigate, NavLink, Outlet } from 'react-router';
+import { Navigate, Outlet } from 'react-router';
 
 import { useAuth } from '../../auth/authContext.js';
+import Tabs from '../../components/Tabs.jsx';
 
 const TABS = [
   { to: '/admin/users', label: 'Users', permission: 'system.manage' },
@@ -8,30 +9,13 @@ const TABS = [
   { to: '/admin/audit', label: 'Audit log', permission: 'audit.view' },
 ];
 
-function tabClass({ isActive }) {
-  const state = isActive ? 'border-layout font-semibold' : 'border-transparent text-ink-soft hover:text-ink';
-  return `block border-b-3 py-2 ${state}`;
-}
-
 export default function AdminLayout() {
   const { can } = useAuth();
   const tabs = TABS.filter(({ permission }) => can(permission));
 
   return (
     <>
-      {tabs.length > 0 && (
-        <nav aria-label="Administration" className="mb-8 border-b border-steel">
-          <ul className="-mb-px flex gap-7">
-            {tabs.map(({ to, label }) => (
-              <li key={to}>
-                <NavLink to={to} className={tabClass}>
-                  {label}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      )}
+      {tabs.length > 0 && <Tabs label="Administration" tabs={tabs} />}
       <Outlet />
     </>
   );

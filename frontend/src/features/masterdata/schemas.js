@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { money, optional, positiveQuantity, quantity, required } from '../../lib/formRules.js';
+
 // The API checks the same rules. Checking here too gives an answer before sending.
 
 /** Must match Unit in the API's schemas/master_data.py. */
@@ -12,33 +14,9 @@ export const UNITS = [
   { value: 'l', label: 'Litres (l)' },
 ];
 
-const required = (max, message) =>
-  z.string().trim().min(1, message).max(max, `Use at most ${max} characters`);
-
-const optional = (max) =>
-  z
-    .string()
-    .trim()
-    .max(max, `Use at most ${max} characters`)
-    .transform((text) => text || null);
-
 const code = required(40, 'Enter a code')
   .toUpperCase()
   .regex(/^[A-Z0-9][A-Z0-9._/-]*$/, 'Use letters, digits, and - . _ / only');
-
-/** Stays text all the way to the API, so no digit is lost. Accepts 1,450.50. */
-const decimal = (places, message) =>
-  z
-    .string()
-    .trim()
-    .transform((text) => text.replaceAll(',', ''))
-    .pipe(
-      z.string().regex(new RegExp(`^\\d{1,14}(\\.\\d{1,${places}})?$`), message),
-    );
-
-const money = decimal(4, 'Enter an amount, such as 180.50');
-const quantity = decimal(3, 'Enter a quantity, such as 30');
-const positiveQuantity = quantity.refine((text) => Number(text) > 0, 'Enter more than 0');
 
 export const materialSchema = z.object({
   material_code: code,

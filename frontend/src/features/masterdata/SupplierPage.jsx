@@ -9,7 +9,7 @@ import ErrorMessage from '../../components/ErrorMessage.jsx';
 import RowActions from '../../components/RowActions.jsx';
 import { useUrlFilters } from '../../lib/useUrlFilters.js';
 import { OfferDialog, RecordActiveDialog, SupplierDialog } from './dialogs.jsx';
-import { useList, useRecord } from './hooks.js';
+import { useList, useRecord } from '../../lib/records.js';
 import { offerColumns } from './offerColumns.jsx';
 import RecordHeader from './RecordHeader.jsx';
 

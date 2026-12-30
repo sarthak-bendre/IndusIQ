@@ -6,9 +6,10 @@ import DetailList from '../../components/DetailList.jsx';
 import ErrorMessage from '../../components/ErrorMessage.jsx';
 import { formatMoney, formatQuantity, oneUnit } from '../../lib/format.js';
 import { useUrlFilters } from '../../lib/useUrlFilters.js';
+import MaterialStock from '../inventory/MaterialStock.jsx';
 import { CAN_VIEW_SUPPLIERS } from './access.js';
 import { MaterialDialog } from './dialogs.jsx';
-import { useList, useRecord } from './hooks.js';
+import { useList, useRecord } from '../../lib/records.js';
 import { offerColumns } from './offerColumns.jsx';
 import RecordHeader from './RecordHeader.jsx';
 
@@ -50,6 +51,7 @@ export default function MaterialPage() {
           ]}
         />
       </div>
+      {can('stock.view') && <MaterialStock material={material} />}
       {can(...CAN_VIEW_SUPPLIERS) && <MaterialSuppliers path={`${path}/suppliers`} />}
     </div>
   );

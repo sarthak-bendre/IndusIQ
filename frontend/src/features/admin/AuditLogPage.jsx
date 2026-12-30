@@ -10,6 +10,7 @@ const TYPES = [
   { value: 'login', label: 'Sign-ins' },
   { value: 'user', label: 'Users' },
   { value: 'role', label: 'Roles' },
+  { value: 'stock', label: 'Stock' },
   { value: 'material', label: 'Materials' },
   { value: 'warehouse', label: 'Warehouses' },
   { value: 'supplier', label: 'Suppliers' },

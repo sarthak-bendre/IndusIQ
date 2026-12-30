@@ -9,7 +9,7 @@ import { SearchBox, StatusFilter } from '../../components/filters.jsx';
 import RowActions from '../../components/RowActions.jsx';
 import { useUrlFilters } from '../../lib/useUrlFilters.js';
 import { RecordActiveDialog, WarehouseDialog } from './dialogs.jsx';
-import { useList } from './hooks.js';
+import { useList } from '../../lib/records.js';
 
 export default function WarehousesPage() {
   const { can } = useAuth();

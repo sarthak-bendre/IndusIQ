@@ -25,6 +25,7 @@ export function fakeApi(answers) {
       name,
       token: config.headers.Authorization,
       params: config.params,
+      requestKey: config.headers['Idempotency-Key'],
       body: config.data && JSON.parse(config.data),
     });
     const answer = answers[name];
