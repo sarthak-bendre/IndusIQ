@@ -6,10 +6,20 @@ import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import DatabaseError
 
-from app.models import Material, Supplier, SupplierMaterial
+from app.models import Material, Requisition, Supplier, SupplierMaterial, SupplierQuotation
 from app.repositories.inventory import find_mismatches
 from app.services import suppliers
-from scripts.seed_demo import COUNTS, ISSUES, MATERIALS, SUPPLIERS, TRANSFERS, WAREHOUSES, seed
+from scripts.seed_demo import (
+    COUNTS,
+    ISSUES,
+    MATERIALS,
+    QUOTATIONS,
+    REQUISITIONS,
+    SUPPLIERS,
+    TRANSFERS,
+    WAREHOUSES,
+    seed,
+)
 from tests.integration.conftest import error_of, unique
 
 pytestmark = pytest.mark.integration
@@ -311,9 +321,25 @@ def test_the_sample_data_is_complete_and_can_be_run_twice(db):
             "suppliers": len(SUPPLIERS),
             "supplier materials": offers,
             "stock movements": sum(map(len, MATERIALS.values())) + 2 * len(TRANSFERS) + len(ISSUES) + len(COUNTS),
+            "requisitions": len(REQUISITIONS),
         }
         assert set(seed(session).values()) == {0}
         assert find_mismatches(session) == []
+        stages = session.execute(
+            select(Requisition.status, Requisition.total_value)
+            .where(Requisition.justification.in_([reason for _, reason, *_ in REQUISITIONS]))
+            .order_by(Requisition.requisition_id)
+        )
+        assert [tuple(row) for row in stages] == [
+            ("approved", 120000),
+            ("submitted", 145000),
+            ("submitted", 16600),
+            ("rejected", 129900),
+            ("draft", 47400),
+        ]
+        assert session.scalar(select(func.count(SupplierQuotation.quotation_id))) >= sum(
+            map(len, QUOTATIONS.values())
+        )
         cheapest = session.scalar(
             select(func.min(SupplierMaterial.unit_price))
             .join(SupplierMaterial.material)

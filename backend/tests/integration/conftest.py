@@ -1,6 +1,7 @@
 """Point the app and the migrations at the test schema, never at development data."""
 
 import time
+from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
 import pytest
@@ -25,6 +26,12 @@ def unique(prefix):
 
 def error_of(response):
     return response.json()["error"]
+
+
+def together(*calls):
+    """Run the calls at the same time and return their responses."""
+    with ThreadPoolExecutor(len(calls)) as pool:
+        return [future.result() for future in [pool.submit(call) for call in calls]]
 
 
 @pytest.fixture(scope="session")

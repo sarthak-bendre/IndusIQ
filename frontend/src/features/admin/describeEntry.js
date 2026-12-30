@@ -5,6 +5,7 @@ const SENTENCES = {
   'user session_ended': ({ entity_name: name }) => `Session of ${name} ended for safety`,
   'user password_reset': ({ entity_name: name }) => `Reset the password of ${name}`,
   'role permissions_changed': ({ entity_name: name }) => `Changed what ${name} may do`,
+  'approval_rules updated': () => 'Changed the approval rules',
   'permission denied': ({ entity_id: code }) => `Refused: needs ${code}`,
 };
 const VERBS = {
@@ -16,6 +17,11 @@ const VERBS = {
   issued: 'Issued',
   transferred: 'Moved',
   adjusted: 'Corrected',
+  submitted: 'Submitted',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  reopened: 'Reopened',
+  removed: 'Removed',
 };
 
 const words = (name) => name.replaceAll('_', ' ');

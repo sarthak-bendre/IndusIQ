@@ -16,6 +16,14 @@ export default defineConfig(({ mode }) => {
         '/api': env.API_PROXY_TARGET || 'http://127.0.0.1:8000',
       },
     },
+    build: {
+      rolldownOptions: {
+        output: {
+          // Libraries get their own file. They change less often, so browsers can keep it longer.
+          codeSplitting: { groups: [{ name: 'libraries', test: /node_modules/ }] },
+        },
+      },
+    },
     test: {
       environment: 'jsdom',
       globals: true,

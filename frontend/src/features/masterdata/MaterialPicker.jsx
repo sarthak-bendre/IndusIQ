@@ -4,8 +4,8 @@ import FormField from '../../components/FormField.jsx';
 import { useList } from '../../lib/records.js';
 
 /** Type part of a code or name, then choose. Gives onPick the material, or null until one matches. */
-export default function MaterialPicker({ error, onPick }) {
-  const [text, setText] = useState('');
+export default function MaterialPicker({ error, onPick, initialText = '', autoFocus }) {
+  const [text, setText] = useState(initialText);
   const { data } = useList('/materials', { search: text, is_active: true, page_size: 20 });
   const found = data?.items ?? [];
   const chosen = found.find(({ material_code: code }) => code === text.trim().toUpperCase()) ?? null;
@@ -20,6 +20,7 @@ export default function MaterialPicker({ error, onPick }) {
     <FormField
       label="Material"
       autoComplete="off"
+      autoFocus={autoFocus}
       hint={chosen ? chosen.material_name : 'Type part of the code or name, then choose from the list'}
       suggestions={found.map(({ material_code: value, material_name: label }) => ({ value, label }))}
       value={text}

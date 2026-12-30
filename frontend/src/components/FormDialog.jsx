@@ -1,18 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 
+import { showApiError } from '../lib/showApiError.js';
 import Button from './Button.jsx';
 import ErrorMessage from './ErrorMessage.jsx';
 import Modal from './Modal.jsx';
-
-/** Put each problem the API found next to its field, or above the form if it has none. */
-function showApiError(error, setError, fieldNames) {
-  const problems = Object.entries(error.fields ?? {}).filter(([name]) => fieldNames.includes(name));
-  problems.forEach(([name, message], index) =>
-    setError(name, { message }, { shouldFocus: index === 0 }),
-  );
-  if (problems.length === 0) setError('root', { message: error.message });
-}
 
 /**
  * A dialog with a form. The children are a function that receives `field`:

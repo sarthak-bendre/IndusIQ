@@ -6,6 +6,7 @@ import Tabs from '../../components/Tabs.jsx';
 const TABS = [
   { to: '/admin/users', label: 'Users', permission: 'system.manage' },
   { to: '/admin/roles', label: 'Roles', permission: 'system.manage' },
+  { to: '/admin/approval-rules', label: 'Approval rules', permission: 'system.manage' },
   { to: '/admin/audit', label: 'Audit log', permission: 'audit.view' },
 ];
 
@@ -15,7 +16,7 @@ export default function AdminLayout() {
 
   return (
     <>
-      {tabs.length > 0 && <Tabs label="Administration" tabs={tabs} />}
+      <Tabs label="Administration" tabs={tabs} />
       <Outlet />
     </>
   );

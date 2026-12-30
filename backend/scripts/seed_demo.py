@@ -1,9 +1,10 @@
-"""Add made-up master data and stock for a pump manufacturer. Every name here is invented.
+"""Add made-up master data, stock and requisitions for a pump manufacturer. Every name here is invented.
 
 Safe to run again: records that already exist are left as they are.
 """
 
 import sys
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 from secrets import token_urlsafe
@@ -18,12 +19,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # Makes "app" impo
 from app.core.config import Settings
 from app.core.errors import AppError, first_line
 from app.db.session import create_db_engine
-from app.models import Material, Role, User, Warehouse
+from app.models import Material, Requisition, Role, Supplier, User, Warehouse
 from app.repositories.inventory import has_balance
+from app.repositories.users import get_with_permissions
+from app.schemas.auth import CurrentUser
 from app.schemas.inventory import AdjustmentCreate, IssueCreate, ReceiptCreate, TransferCreate
 from app.schemas.master_data import MaterialCreate, SupplierCreate, SupplierMaterialCreate, WarehouseCreate
+from app.schemas.requisitions import (
+    ApproveRequest,
+    ItemInput,
+    QuotationCreate,
+    RejectRequest,
+    RequisitionCreate,
+    SeenVersion,
+)
 from app.schemas.users import UserCreate
-from app.services import inventory, materials, suppliers, warehouses
+from app.services import inventory, materials, requisitions, suppliers, warehouses
+from app.services.auth import describe
 from app.services.users import create_user
 
 # code, name, unit, standard cost, safety stock
@@ -254,12 +266,76 @@ TRANSFERS = [
 ISSUES = [("SEA-ORG-50", "WH-PROD", "24"), ("FST-M10-40", "WH-PROD", "96")]
 # material code, warehouse, counted quantity, reason
 COUNTS = [("PNT-ENM-BLU", "WH-MAIN", "118", "Regular count, one tin had leaked")]
-STOREKEEPER = ("Ganesh Jadhav (demo)", "ganesh.jadhav@example.com")
+
+STOREKEEPER = "Store/Warehouse Executive"
+PLANNER = "Production Planner"
+OFFICER = "Procurement Officer"
+PEOPLE = {
+    STOREKEEPER: "Ganesh Jadhav",
+    PLANNER: "Sneha Patil",
+    OFFICER: "Amol Shinde",
+    "Procurement Manager": "Madhuri Kulkarni",
+    "Finance Manager": "Shantanu Deshmukh",
+}
+
+# One requisition at each stage: who raised it, why, needed in how many days, lines, and the stage.
+# A line is: material code, quantity, supplier.
+REQUISITIONS = [
+    (
+        OFFICER,
+        "Mechanical seals are below the safety stock",
+        21,
+        [("SEA-MEC-25", "60", "Shivneri Seals (demo)")],
+        "approved",
+    ),
+    (
+        PLANNER,
+        "Casings for the February pump orders",
+        45,
+        [("CST-CAS-50", "100", "Deccan Foundry Works (demo)")],
+        "waiting for finance",
+    ),
+    (
+        OFFICER,
+        "Bearing grease for the next three months",
+        14,
+        [("LUB-GRS-EP2", "40", "Indrayani Industrial Supplies (demo)")],
+        "submitted",
+    ),
+    (
+        OFFICER,
+        "Spare motors for the large pumps",
+        30,
+        [("ELE-MOT-3.7", "10", "Vidyut Electricals (demo)")],
+        "rejected",
+    ),
+    (
+        PLANNER,
+        "Bearings and impellers for the next batch",
+        30,
+        [("BRG-6205", "100", None), ("CST-IMP-160", "30", None)],
+        "draft",
+    ),
+]
+REJECTION = "We still have 12 in stock. Please ask again in March."
+# For the draft. The cheapest bearing has a minimum order above what is needed.
+# An offer is: supplier, their number, price, lead time in days, minimum order.
+QUOTATIONS = {
+    "BRG-6205": [
+        ("Sahyadri Bearings (demo)", "Q-2611", "176", 5, 50),
+        ("Konkan Precision Parts (demo)", "KPP/884", "192", 14, 20),
+        ("Panchganga Traders (demo)", "PT-57", "168", 4, 200),
+    ],
+    "CST-IMP-160": [
+        ("Deccan Foundry Works (demo)", "DFW-310", "972", 15, 20),
+        ("Godavari Castings (demo)", "GC-1204", "1010", 12, 10),
+    ],
+}
 
 
 def seed(session: Session) -> dict[str, int]:
     """Return how many records of each kind were added."""
-    added = {"materials": 0, "warehouses": 0, "suppliers": 0, "supplier materials": 0, "stock movements": 0}
+    added = {"materials": 0, "warehouses": 0, "suppliers": 0, "supplier materials": 0}
     material_ids = {}
 
     for category, rows in MATERIALS.items():
@@ -301,6 +377,7 @@ def seed(session: Session) -> dict[str, int]:
             suppliers.add_material(session, None, supplier.supplier_id, offer)
             added["supplier materials"] += 1
     added["stock movements"] = _seed_stock(session)
+    added["requisitions"] = _seed_requisitions(session)
     return added
 
 
@@ -316,7 +393,7 @@ def _seed_stock(session: Session) -> int:
     if not new:
         return 0
     warehouse_ids = dict(session.execute(select(Warehouse.warehouse_code, Warehouse.warehouse_id)).all())
-    user_id = _storekeeper(session)
+    user_id = _sample_user(session, STOREKEEPER).user_id
     changes = []
 
     def act(action, data) -> None:
@@ -363,17 +440,95 @@ def _seed_stock(session: Session) -> int:
     return sum(len(change.movements) for change in changes)
 
 
-def _storekeeper(session: Session) -> int:
-    """Every movement names a person, so the sample needs one.
+def _seed_requisitions(session: Session) -> int:
+    """Send each one as far as its stage says. Returns how many were added."""
+    material_ids = dict(
+        session.execute(
+            select(Material.material_code, Material.material_id).where(Material.is_active == True)  # noqa: E712
+        ).all()
+    )
+    supplier_ids = dict(
+        session.execute(
+            select(Supplier.name, Supplier.supplier_id).where(Supplier.is_active == True)  # noqa: E712
+        ).all()
+    )
+    added = 0
+    for raised_by, reason, days, lines, stage in REQUISITIONS:
+        is_known = session.scalar(
+            select(Requisition.requisition_id).where(Requisition.justification == reason).limit(1)
+        )
+        is_complete = all(
+            code in material_ids and (name is None or name in supplier_ids) for code, _, name in lines
+        )
+        if is_known or not is_complete:
+            continue
+        data = RequisitionCreate(
+            justification=reason,
+            needed_by=date.today() + timedelta(days=days),
+            items=[
+                ItemInput(
+                    material_id=material_ids[code],
+                    quantity=Decimal(quantity),
+                    preferred_supplier_id=name and supplier_ids[name],
+                )
+                for code, quantity, name in lines
+            ],
+        )
+        requisition = requisitions.create(session, _sample_user(session, raised_by), data)
+        added += 1
+        if stage == "draft":
+            _add_quotations(session, requisition, supplier_ids)
+        else:
+            _decide(session, requisition, stage)
+    return added
 
-    Nobody knows this account's password. An administrator can set one to sign in as them.
+
+def _add_quotations(session: Session, requisition, supplier_ids: dict[str, int]) -> None:
+    officer = _sample_user(session, OFFICER)
+    for item in requisition.items:
+        for name, reference, price, lead_time, minimum in QUOTATIONS[item.material_code]:
+            if name in supplier_ids:
+                data = QuotationCreate(
+                    supplier_id=supplier_ids[name],
+                    reference=reference,
+                    unit_price=Decimal(price),
+                    lead_time_days=lead_time,
+                    min_order_quantity=Decimal(minimum),
+                    valid_until=date.today() + timedelta(days=30),
+                )
+                requisitions.add_quotation(
+                    session, officer, requisition.requisition_id, item.req_item_id, data
+                )
+
+
+def _decide(session: Session, requisition, stage: str) -> None:
+    """Whoever's turn it is decides, so this also works after the approval rules were changed."""
+    number, seen = requisition.requisition_id, SeenVersion(version=requisition.version)
+    current = requisitions.submit(session, _sample_user(session, OFFICER), number, seen)
+    approvals = {"submitted": 0, "rejected": 0, "waiting for finance": 1, "approved": 9}[stage]
+    while approvals and current.waiting_for in PEOPLE:
+        approver = _sample_user(session, current.waiting_for)
+        current = requisitions.approve(session, approver, number, ApproveRequest(version=current.version))
+        approvals -= 1
+    if stage == "rejected" and current.waiting_for in PEOPLE:
+        approver = _sample_user(session, current.waiting_for)
+        data = RejectRequest(version=current.version, comment=REJECTION)
+        requisitions.reject(session, approver, number, data)
+
+
+def _sample_user(session: Session, role_name: str) -> CurrentUser:
+    """Every movement and approval names a person, so the sample needs some.
+
+    Nobody knows the passwords of these accounts. An administrator can set one to sign in as them.
     """
-    name, email = STOREKEEPER
-    if user_id := session.scalar(select(User.user_id).where(User.email == email)):
-        return user_id
-    role_id = session.scalar(select(Role.role_id).where(Role.role_name == "Store/Warehouse Executive"))
-    data = UserCreate(name=name, email=email, role_id=role_id, password=token_urlsafe(32))
-    return create_user(session, None, data).user_id
+    name = PEOPLE[role_name]
+    email = f"{name.lower().replace(' ', '.')}@example.com"
+    user_id = session.scalar(select(User.user_id).where(User.email == email))
+    if user_id is None:
+        role_id = session.scalar(select(Role.role_id).where(Role.role_name == role_name))
+        data = UserCreate(name=f"{name} (demo)", email=email, role_id=role_id, password=token_urlsafe(32))
+        user_id = create_user(session, None, data).user_id
+    return describe(get_with_permissions(session, user_id))
 
 
 def _add(session: Session, create):

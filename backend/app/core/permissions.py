@@ -1,4 +1,4 @@
-"""Permission names, and which of them reveal money."""
+"""Permission names, which of them reveal money, and which an approval step needs."""
 
 from enum import StrEnum
 
@@ -31,3 +31,15 @@ SEES_STANDARD_COST = (
     PermissionCode.SUPPLIER_VIEW_PRICES,
     PermissionCode.SPEND_VIEW,
 )
+# Whoever approves by value must see the value.
+SEES_REQUISITION_VALUE = (
+    PermissionCode.SUPPLIER_VIEW_PRICES,
+    PermissionCode.REQUISITION_APPROVE,
+    PermissionCode.REQUISITION_APPROVE_HIGH_VALUE,
+)
+
+
+def approval_permission(step_number: int) -> PermissionCode:
+    if step_number == 1:
+        return PermissionCode.REQUISITION_APPROVE
+    return PermissionCode.REQUISITION_APPROVE_HIGH_VALUE

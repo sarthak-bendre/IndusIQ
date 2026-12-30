@@ -2,6 +2,16 @@ import { z } from 'zod';
 
 // Rules for form fields. The API checks the same ones.
 
+/** The same rule, but an empty field is fine and becomes null. */
+export const orEmpty = (rule) =>
+  z.string().transform((text, context) => {
+    if (!text.trim()) return null;
+    const result = rule.safeParse(text);
+    if (result.success) return result.data;
+    context.addIssue({ code: 'custom', message: result.error.issues[0].message });
+    return z.NEVER;
+  });
+
 export const required = (max, message) =>
   z.string().trim().min(1, message).max(max, `Use at most ${max} characters`);
 
@@ -24,4 +34,12 @@ const decimal = (places, message) =>
 
 export const money = decimal(4, 'Enter an amount, such as 180.50');
 export const quantity = decimal(3, 'Enter a quantity, such as 30');
+export const positiveMoney = money.refine((text) => Number(text) > 0, 'Enter more than 0');
 export const positiveQuantity = quantity.refine((text) => Number(text) > 0, 'Enter more than 0');
+
+export const leadTime = z
+  .string()
+  .trim()
+  .regex(/^\d{1,3}$/, 'Enter whole days, such as 5')
+  .transform(Number)
+  .refine((days) => days <= 730, 'Enter 730 days or less');

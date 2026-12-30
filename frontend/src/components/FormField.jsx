@@ -1,13 +1,13 @@
 import { useId, useState } from 'react';
 
 const BOX =
-  'block h-11 w-full rounded-sm border border-ink-soft bg-white px-3 text-ink aria-invalid:border-lamp-red';
+  'block w-full rounded-sm border border-ink-soft bg-white px-3 text-ink aria-invalid:border-lamp-red';
 
 /**
  * A label, an input and its error. Pass options for a drop-down list, or suggestions for a text
- * box that offers values: both are lists of { value, label }.
+ * box that offers values: both are lists of { value, label }. Pass rows for longer text.
  */
-export default function FormField({ label, hint, error, type = 'text', options, suggestions, ...input }) {
+export default function FormField({ label, hint, error, type = 'text', options, suggestions, rows, ...input }) {
   const id = useId();
   const [isVisible, setIsVisible] = useState(false);
   const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ');
@@ -15,7 +15,7 @@ export default function FormField({ label, hint, error, type = 'text', options, 
     id,
     'aria-invalid': error ? true : undefined,
     'aria-describedby': describedBy || undefined,
-    className: BOX,
+    className: `${BOX} ${rows ? 'py-2.5' : 'h-11'}`,
     ...input,
   };
 
@@ -32,6 +32,8 @@ export default function FormField({ label, hint, error, type = 'text', options, 
             </option>
           ))}
         </select>
+      ) : rows ? (
+        <textarea rows={rows} {...shared} />
       ) : (
         <div className="relative">
           <input

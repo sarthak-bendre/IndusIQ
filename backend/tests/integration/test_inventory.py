@@ -11,7 +11,7 @@ from sqlalchemy.exc import DatabaseError
 from app.models import Inventory, StockMovement
 from app.repositories import inventory as repository
 from app.services import inventory as service
-from tests.integration.conftest import error_of, unique
+from tests.integration.conftest import error_of, together, unique
 
 pytestmark = pytest.mark.integration
 
@@ -66,12 +66,6 @@ def on_hand(store):
         return {row["warehouse_id"]: row["quantity_on_hand"] for row in rows}
 
     return read
-
-
-def together(*calls):
-    """Run the calls at the same time and return their responses."""
-    with ThreadPoolExecutor(len(calls)) as pool:
-        return [future.result() for future in [pool.submit(call) for call in calls]]
 
 
 # The phase gate: simultaneous issues cannot make stock negative; movements equal the balance

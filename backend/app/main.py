@@ -10,7 +10,19 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy.orm import sessionmaker
 
-from app.api import audit, auth, health, inventory, materials, roles, suppliers, users, warehouses
+from app.api import (
+    approval_rules,
+    audit,
+    auth,
+    health,
+    inventory,
+    materials,
+    requisitions,
+    roles,
+    suppliers,
+    users,
+    warehouses,
+)
 from app.core.config import Settings
 from app.core.errors import ErrorResponse, register_error_handlers
 from app.db.session import create_db_engine
@@ -28,7 +40,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="IndusIQ API",
-        version="0.4.0",
+        version="0.5.0",
         lifespan=lifespan,
         responses={"default": {"model": ErrorResponse, "description": "Any error"}},
     )
@@ -36,6 +48,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Keep loaded values after a commit, so building the response needs no second query.
     app.state.session_factory = sessionmaker(engine, expire_on_commit=False)
     register_error_handlers(app)
-    for module in (health, auth, inventory, materials, warehouses, suppliers, users, roles, audit):
+    for module in (
+        health,
+        auth,
+        inventory,
+        requisitions,
+        materials,
+        warehouses,
+        suppliers,
+        users,
+        roles,
+        approval_rules,
+        audit,
+    ):
         app.include_router(module.router, prefix="/api")
     return app

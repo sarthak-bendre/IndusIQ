@@ -8,6 +8,7 @@ import AdminLayout, { AdminStart } from './features/admin/AdminLayout.jsx';
 import AuditLogPage from './features/admin/AuditLogPage.jsx';
 import RolesPage from './features/admin/RolesPage.jsx';
 import UsersPage from './features/admin/UsersPage.jsx';
+import ApprovalRulesPage from './features/admin/ApprovalRulesPage.jsx';
 import MovementsPage from './features/inventory/MovementsPage.jsx';
 import StockLayout from './features/inventory/StockLayout.jsx';
 import StockPage from './features/inventory/StockPage.jsx';
@@ -17,6 +18,14 @@ import MaterialsPage from './features/masterdata/MaterialsPage.jsx';
 import SupplierPage from './features/masterdata/SupplierPage.jsx';
 import SuppliersPage from './features/masterdata/SuppliersPage.jsx';
 import WarehousesPage from './features/masterdata/WarehousesPage.jsx';
+import { CAN_APPROVE, CAN_VIEW_REQUISITIONS } from './features/procurement/access.js';
+import ProcurementLayout, { ProcurementStart } from './features/procurement/ProcurementLayout.jsx';
+import {
+  EditRequisitionPage,
+  NewRequisitionPage,
+} from './features/procurement/RequisitionFormPages.jsx';
+import RequisitionPage from './features/procurement/RequisitionPage.jsx';
+import RequisitionsPage, { ApprovalsPage } from './features/procurement/RequisitionsPage.jsx';
 import SystemStatusPage from './features/system/SystemStatusPage.jsx';
 import AppLayout from './layouts/AppLayout.jsx';
 
@@ -38,6 +47,20 @@ export default function App() {
               <Route path="movements" element={<MovementsPage />} />
             </Route>
           </Route>
+          <Route element={<ProtectedRoute anyOf={CAN_VIEW_REQUISITIONS} />}>
+            <Route path="procurement" element={<ProcurementLayout />}>
+              <Route index element={<ProcurementStart />} />
+              <Route path="requisitions" element={<RequisitionsPage />} />
+              <Route path="requisitions/:requisitionId" element={<RequisitionPage />} />
+              <Route element={<ProtectedRoute anyOf={['requisition.create']} />}>
+                <Route path="requisitions/new" element={<NewRequisitionPage />} />
+                <Route path="requisitions/:requisitionId/edit" element={<EditRequisitionPage />} />
+              </Route>
+              <Route element={<ProtectedRoute anyOf={CAN_APPROVE} />}>
+                <Route path="approvals" element={<ApprovalsPage />} />
+              </Route>
+            </Route>
+          </Route>
           <Route element={<ProtectedRoute anyOf={CAN_VIEW_MATERIALS} />}>
             <Route path="materials" element={<MaterialsPage />} />
             <Route path="materials/:materialId" element={<MaterialPage />} />
@@ -52,6 +75,7 @@ export default function App() {
             <Route element={<ProtectedRoute anyOf={['system.manage']} />}>
               <Route path="users" element={<UsersPage />} />
               <Route path="roles" element={<RolesPage />} />
+              <Route path="approval-rules" element={<ApprovalRulesPage />} />
             </Route>
             <Route element={<ProtectedRoute anyOf={['audit.view']} />}>
               <Route path="audit" element={<AuditLogPage />} />

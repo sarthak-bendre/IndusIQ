@@ -9,7 +9,7 @@ from app.core.permissions import PermissionCode
 from app.models import Role
 from app.repositories import roles, users
 from app.schemas.roles import PermissionOut, RoleOut
-from app.services import audit
+from app.services import approval_rules, audit
 from app.services.users import require_an_administrator
 
 
@@ -33,6 +33,7 @@ def set_permissions(session: Session, actor_id: int, role_id: int, codes: Collec
     require_an_administrator(session)
 
     after = {permission.code for permission in role.permissions}
+    approval_rules.require_approvers(session, role, after)
     if after != before:
         audit.record(
             session,

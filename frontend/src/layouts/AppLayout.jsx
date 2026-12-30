@@ -4,9 +4,11 @@ import { NavLink, Outlet } from 'react-router';
 import { useAuth } from '../auth/authContext.js';
 import ErrorMessage from '../components/ErrorMessage.jsx';
 import { CAN_VIEW_MATERIALS, CAN_VIEW_SUPPLIERS } from '../features/masterdata/access.js';
+import { CAN_VIEW_REQUISITIONS } from '../features/procurement/access.js';
 
 const LINKS = [
   { to: '/inventory', label: 'Stock', permissions: ['stock.view'] },
+  { to: '/procurement', label: 'Procurement', permissions: CAN_VIEW_REQUISITIONS },
   { to: '/materials', label: 'Materials', permissions: CAN_VIEW_MATERIALS },
   { to: '/warehouses', label: 'Warehouses', permissions: CAN_VIEW_MATERIALS },
   { to: '/suppliers', label: 'Suppliers', permissions: CAN_VIEW_SUPPLIERS },

@@ -21,7 +21,7 @@ export default function Modal({ title, onClose, children }) {
         event.preventDefault();
         onClose();
       }}
-      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-sm bg-floor p-6 text-ink backdrop:bg-ink/60 md:p-8"
+      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-sm bg-floor p-6 text-left text-ink backdrop:bg-ink/60 md:p-8"
     >
       <h2 id={titleId} className="wide-heading mb-5 text-2xl">
         {title}

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { money, optional, positiveQuantity, quantity, required } from '../../lib/formRules.js';
+import { leadTime, money, optional, orEmpty, positiveQuantity, quantity, required } from '../../lib/formRules.js';
 
 // The API checks the same rules. Checking here too gives an answer before sending.
 
@@ -25,7 +25,7 @@ export const materialSchema = z.object({
   unit: z.string().min(1, 'Choose a unit'),
   standard_cost: money,
   safety_stock: quantity,
-  reorder_level: z.union([z.literal('').transform(() => null), quantity]),
+  reorder_level: orEmpty(quantity),
 });
 
 export const warehouseSchema = z.object({
@@ -53,12 +53,7 @@ export const supplierSchema = z.object({
 export const editOfferSchema = z.object({
   supplier_part_number: optional(60),
   unit_price: money,
-  lead_time_days: z
-    .string()
-    .trim()
-    .regex(/^\d{1,3}$/, 'Enter whole days, such as 5')
-    .transform(Number)
-    .refine((days) => days <= 730, 'Enter 730 days or less'),
+  lead_time_days: leadTime,
   min_order_quantity: positiveQuantity,
   pack_size: positiveQuantity,
 });

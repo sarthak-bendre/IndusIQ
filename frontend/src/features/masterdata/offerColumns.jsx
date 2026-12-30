@@ -1,5 +1,5 @@
 import ActiveBadge from '../../components/ActiveBadge.jsx';
-import { formatMoney, formatQuantity, oneUnit } from '../../lib/format.js';
+import { formatDays, formatMoney, formatQuantity, oneUnit } from '../../lib/format.js';
 
 /** Price and terms, shown both on a supplier's page and on a material's page. */
 export function offerColumns({ seesPrice }) {
@@ -12,7 +12,7 @@ export function offerColumns({ seesPrice }) {
     {
       header: 'Lead time',
       isNumber: true,
-      render: ({ lead_time_days: days }) => `${days} ${days === 1 ? 'day' : 'days'}`,
+      render: (offer) => formatDays(offer.lead_time_days),
     },
     {
       header: 'Minimum order',

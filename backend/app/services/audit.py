@@ -4,7 +4,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.core.permissions import SEES_STANDARD_COST, SEES_SUPPLIER_PRICE
+from app.core.permissions import SEES_REQUISITION_VALUE, SEES_STANDARD_COST, SEES_SUPPLIER_PRICE
 from app.models import AuditLog
 from app.repositories import audit as audit_repository
 from app.schemas.audit import AuditEntry, AuditFilter
@@ -12,7 +12,12 @@ from app.schemas.auth import CurrentUser
 from app.schemas.common import Page, PageRequest, to_page
 
 # The Administrator reads this log but may not see supplier prices, so the log must not show them.
-PRIVATE_FIELDS = {"unit_price": SEES_SUPPLIER_PRICE, "standard_cost": SEES_STANDARD_COST}
+PRIVATE_FIELDS = {
+    "unit_price": SEES_SUPPLIER_PRICE,
+    "standard_cost": SEES_STANDARD_COST,
+    "estimated_prices": SEES_REQUISITION_VALUE,
+    "total_value": SEES_REQUISITION_VALUE,
+}
 HIDDEN = "hidden"
 
 

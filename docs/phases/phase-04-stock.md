@@ -115,9 +115,6 @@ Everything happens in one database transaction, in `services/inventory.py`:
 | `lib/formRules.js` | Form rules that several features share |
 | `components/Tabs.jsx` | The tab bar, shared with Administration |
 
-The architecture plans 32 tables. `IDEMPOTENCY_KEYS` is one more, because the plan asks that a
-repeated request returns the first result, and that result has to be stored somewhere.
-
 ## Known limits
 
 - Deliveries against purchase orders come in Phase 6. **Receive stock** is for everything else, such

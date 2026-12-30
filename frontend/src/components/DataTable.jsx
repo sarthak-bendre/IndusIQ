@@ -1,7 +1,8 @@
 import ErrorMessage from './ErrorMessage.jsx';
+import Table from './Table.jsx';
 
 /**
- * columns: [{ header, render(row), className, isNumber }]
+ * A list from the API, one page at a time. columns: see Table.
  * query: a TanStack query whose data is { items, total, page, page_size }
  */
 export default function DataTable({ label, columns, query, rowKey, emptyText, onPageChange }) {
@@ -14,38 +15,7 @@ export default function DataTable({ label, columns, query, rowKey, emptyText, on
 
   return (
     <div className={isPlaceholderData ? 'opacity-60' : ''}>
-      <div role="region" aria-label={label} tabIndex={0} className="overflow-x-auto bg-white">
-        <table className="w-full text-left">
-          <thead className="border-b-2 border-ink">
-            <tr>
-              {columns.map(({ header, isNumber }) => (
-                <th
-                  key={header}
-                  scope="col"
-                  className={`px-4 py-3 font-semibold whitespace-nowrap ${isNumber ? 'text-right' : ''}`}
-                >
-                  {header}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-steel">
-            {items.map((row) => (
-              <tr key={rowKey(row)}>
-                {columns.map(({ header, render, className = '', isNumber }) => (
-                  <td
-                    key={header}
-                    className={`px-4 py-3 align-top ${isNumber ? 'text-right whitespace-nowrap' : ''} ${className}`}
-                  >
-                    {render(row)}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {items.length === 0 && <p className="px-4 py-8 text-ink-soft">{emptyText}</p>}
-      </div>
+      <Table label={label} columns={columns} rows={items} rowKey={rowKey} emptyText={emptyText} />
       {total > 0 && (
         <nav aria-label="Pages" className="mt-4 flex flex-wrap items-center justify-between gap-4">
           <p className="text-ink-soft">

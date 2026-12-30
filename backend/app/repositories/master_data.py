@@ -1,3 +1,6 @@
+from collections.abc import Collection
+from decimal import Decimal
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, contains_eager
 
@@ -86,6 +89,23 @@ def lock_supplier_material(session: Session, supplier_id: int, material_id: int)
         .with_for_update()
         .execution_options(populate_existing=True)
     )
+
+
+def current_price(session: Session, supplier_id: int, material_id: int) -> Decimal | None:
+    return session.scalar(
+        select(SupplierMaterial.unit_price).where(
+            SupplierMaterial.supplier_id == supplier_id,
+            SupplierMaterial.material_id == material_id,
+            SupplierMaterial.is_active == True,  # noqa: E712
+        )
+    )
+
+
+def lock_materials(session: Session, material_ids: Collection[int]) -> dict[int, Material]:
+    """Locked, so a unit cannot change while something is recorded in it. Always in the same order."""
+    query = select(Material).where(Material.material_id.in_(material_ids)).order_by(Material.material_id)
+    found = session.scalars(query.with_for_update().execution_options(populate_existing=True))
+    return {material.material_id: material for material in found}
 
 
 def has_suppliers(session: Session, material_id: int) -> bool:

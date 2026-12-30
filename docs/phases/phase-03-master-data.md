@@ -139,7 +139,7 @@ moment as a new price, and running the sample data twice.
 | Message | Fix |
 | --- | --- |
 | `ORA-00942` on the Materials page | The tables are missing. Run the migrations (step 1) |
-| `Prices or stock are already recorded in ...` | The unit is in use. Add a new material with the right unit |
+| `This material is already in use, counted in ...` | Its unit is fixed. Add a new material with the right unit |
 | `This supplier already has this material.` | Edit the existing row, or activate it again |
 | A price column is missing | Your role may not see prices. See the table above |
 | Suppliers is missing from the menu | The same: only purchasing, finance and administrators see suppliers |

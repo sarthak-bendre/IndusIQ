@@ -40,6 +40,17 @@ export function formatDateTime(value) {
   return dateTime.format(new Date(value));
 }
 
+const day = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' });
+
+/** A calendar day such as "2027-01-20", which is the same day everywhere. */
+export function formatDate(date) {
+  return day.format(new Date(`${date}T00:00`));
+}
+
+export function formatDays(count) {
+  return `${count} ${count === 1 ? 'day' : 'days'}`;
+}
+
 /** The moment a local calendar day starts, in UTC. "2026-12-30" plus addDays: 1 is the day's end. */
 export function startOfDay(date, addDays = 0) {
   const start = new Date(`${date}T00:00`);

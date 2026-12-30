@@ -10,18 +10,23 @@ import StockActions from './StockActions.jsx';
 /** On a material's page: the total, and what each warehouse holds. */
 export default function MaterialStock({ material }) {
   const { can } = useAuth();
+  const code = encodeURIComponent(material.material_code);
   const { data: stock, error } = useRecord(`/materials/${material.material_id}/stock`);
 
   return (
     <section>
       <div className="mb-4 flex max-w-prose flex-wrap items-baseline justify-between gap-4">
         <h2 className="wide-heading text-2xl">Stock</h2>
-        <Link
-          to={`/inventory/movements?search=${encodeURIComponent(material.material_code)}`}
-          className="text-link"
-        >
-          See its movements
-        </Link>
+        <div className="flex flex-wrap gap-x-6 gap-y-2">
+          {can('requisition.create') && material.is_active && (
+            <Link to={`/procurement/requisitions/new?material=${code}`} className="text-link">
+              Request more
+            </Link>
+          )}
+          <Link to={`/inventory/movements?search=${code}`} className="text-link">
+            See its movements
+          </Link>
+        </div>
       </div>
       <ErrorMessage>{error?.message}</ErrorMessage>
       {stock && (
