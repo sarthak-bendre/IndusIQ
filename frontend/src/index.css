@@ -16,6 +16,9 @@
   --color-ink: #1c1d3b;
   --color-ink-soft: #565a78;
 
+  /* Dark enough to read as small text, which the lamp red is not. */
+  --color-error: #b3261e;
+
   --color-lamp-red: #e5483d;
   --color-lamp-amber: #f2b01e;
   --color-lamp-green: #2fb36a;
@@ -39,6 +42,13 @@
   font-weight: 680;
   letter-spacing: -0.015em;
   text-wrap: balance;
+}
+
+@utility text-link {
+  color: var(--color-layout);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 /* A lamp blinks three times when the status changes, then stays lit. */

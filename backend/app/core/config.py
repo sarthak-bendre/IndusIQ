@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND = Path(__file__).resolve().parents[2]
@@ -25,12 +25,22 @@ class Settings(BaseSettings):
     db_idle_timeout_ms: int = 2_000
     db_call_timeout_ms: int = 10_000
 
+    # Signs access tokens. Changing it makes everyone's current access token invalid.
+    jwt_secret: SecretStr = Field(min_length=32)
+    access_token_minutes: int = 15
+    refresh_token_days: int = 7
+    # This many failed logins in a row, within this time, block that email for a while.
+    login_attempt_limit: int = 5
+    login_attempt_minutes: int = 15
+
 
 class MigrationSettings(BaseSettings):
-    """What Alembic needs. It logs in as the schema owner."""
+    """What Alembic needs. It logs in as the schema owner and grants access to the app user."""
 
     model_config = _ENV
 
     db_dsn: str
+    # It becomes part of a GRANT statement, which cannot take it as a parameter.
+    db_app_user: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_]*$")
     db_owner_user: str
     db_owner_password: SecretStr

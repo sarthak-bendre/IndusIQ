@@ -95,7 +95,7 @@ then says `"status": "degraded"`.
 
 ## Tests
 
-| Command | Tests |
+| Command | Tests at the end of this phase |
 | --- | --- |
 | `backend\.venv\Scripts\python -m pytest backend` | 37: 26 unit and 11 on real Oracle |
 | `npm --prefix frontend test` | 9 |

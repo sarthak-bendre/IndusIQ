@@ -1,32 +1,73 @@
+import { useMutation } from '@tanstack/react-query';
 import { NavLink, Outlet } from 'react-router';
 
-const LINKS = [{ to: '/status', label: 'System status' }];
+import { useAuth } from '../auth/authContext.js';
+import ErrorMessage from '../components/ErrorMessage.jsx';
+
+const LINKS = [
+  { to: '/admin', label: 'Administration', permissions: ['system.manage', 'audit.view'] },
+  { to: '/status', label: 'System status' },
+];
 
 function linkClass({ isActive }) {
   const state = isActive
     ? 'border-white bg-layout-deep font-semibold text-white'
     : 'border-transparent text-scribe hover:text-white';
-  return `block border-b-2 px-4 py-2.5 focus-visible:outline-white md:border-b-0 md:border-l-2 md:px-6 ${state}`;
+  return `block border-b-2 px-4 py-2.5 whitespace-nowrap focus-visible:outline-white md:border-b-0 md:border-l-2 md:px-6 ${state}`;
 }
 
 export default function AppLayout() {
+  const { user, can, logOut } = useAuth();
+  const signOut = useMutation({ mutationFn: logOut });
+
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[15rem_1fr]">
-      <header className="flex items-center justify-between bg-layout text-white md:block">
+      <header className="flex flex-wrap items-center justify-between bg-layout text-white md:sticky md:top-0 md:h-dvh md:flex-col md:flex-nowrap md:items-stretch md:justify-start">
         <p className="wide-heading px-4 py-3 text-xl md:px-6 md:pt-7 md:pb-8 md:text-2xl">IndusIQ</p>
-        <nav aria-label="Main">
+        <nav aria-label="Main" className="order-last w-full overflow-x-auto md:order-none md:flex-1">
           <ul className="flex md:block">
-            {LINKS.map(({ to, label }) => (
-              <li key={to}>
-                <NavLink to={to} className={linkClass}>
-                  {label}
-                </NavLink>
-              </li>
-            ))}
+            {LINKS.filter(({ permissions }) => !permissions || can(...permissions)).map(
+              ({ to, label }) => (
+                <li key={to}>
+                  <NavLink to={to} className={linkClass}>
+                    {label}
+                  </NavLink>
+                </li>
+              ),
+            )}
           </ul>
         </nav>
+        <div className="flex items-center gap-4 px-4 md:block md:border-t md:border-scribe/30 md:px-6 md:py-5">
+          {user ? (
+            <>
+              <NavLink to="/account" className="block focus-visible:outline-white">
+                <span className="block font-semibold hover:underline">{user.name}</span>
+                <span className="hidden text-sm text-scribe md:block">{user.role_name}</span>
+              </NavLink>
+              <button
+                type="button"
+                disabled={signOut.isPending}
+                onClick={() => signOut.mutate()}
+                className="cursor-pointer text-scribe underline underline-offset-4 hover:text-white focus-visible:outline-white md:mt-3"
+              >
+                Sign out
+              </button>
+            </>
+          ) : (
+            user === null && (
+              <NavLink to="/login" className="underline underline-offset-4 focus-visible:outline-white">
+                Sign in
+              </NavLink>
+            )
+          )}
+        </div>
       </header>
-      <main className="px-4 py-8 md:px-12 md:py-14">
+      <main className="min-w-0 px-4 py-8 md:px-12 md:py-14">
+        {signOut.isError && (
+          <div className="mb-6 max-w-prose">
+            <ErrorMessage>You are still signed in. {signOut.error.message}</ErrorMessage>
+          </div>
+        )}
         <Outlet />
       </main>
     </div>

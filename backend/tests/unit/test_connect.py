@@ -8,7 +8,6 @@ import oracledb
 import pytest
 from fastapi.testclient import TestClient
 
-from app.core.config import Settings
 from app.db.connect import OracleConnector
 from app.main import create_app
 
@@ -20,15 +19,8 @@ def frozen_oracle():
         yield f"127.0.0.1:{server.getsockname()[1]}/NONE"
 
 
-def test_health_answers_while_oracle_is_frozen(frozen_oracle):
-    settings = Settings(
-        _env_file=None,
-        db_dsn=frozen_oracle,
-        db_app_user="nobody",
-        db_app_password="unused",
-        db_owner_user="nobody",
-        db_connect_timeout_seconds=0.5,
-    )
+def test_health_answers_while_oracle_is_frozen(frozen_oracle, make_settings):
+    settings = make_settings(db_dsn=frozen_oracle, db_connect_timeout_seconds=0.5)
     started = time.perf_counter()
     response = TestClient(create_app(settings)).get("/api/health")
     assert response.json()["database"]["status"] == "down"

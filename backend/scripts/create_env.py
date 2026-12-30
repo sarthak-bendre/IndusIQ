@@ -1,12 +1,17 @@
-"""Create the two .env files with random passwords. Existing files are kept."""
+"""Create the two .env files with random passwords.
 
+Existing values are kept. Settings added to a template later are added to the file.
+"""
+
+import re
 import secrets
 import string
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PLACEHOLDER = "change-me"
 ALPHABET = string.ascii_letters + string.digits
+# "change-me-long" marks a signing key, which needs more characters than a password.
+PLACEHOLDER = re.compile(r"change-me(-long)?")
 
 
 def new_password(length: int = 24) -> str:
@@ -23,26 +28,34 @@ def new_password(length: int = 24) -> str:
 
 
 def fill_template(text: str) -> str:
-    """Replace each placeholder with its own password."""
-    while PLACEHOLDER in text:
-        text = text.replace(PLACEHOLDER, new_password(), 1)
-    return text
+    """Replace each placeholder with its own random value."""
+    return PLACEHOLDER.sub(lambda match: new_password(64 if match[1] else 24), text)
 
 
-def create_env_file(folder: Path) -> bool:
+def setting_names(text: str) -> list[str]:
+    return re.findall(r"^([A-Z_]+)=", text, flags=re.MULTILINE)
+
+
+def create_env_file(folder: Path) -> str:
+    """Create or complete one .env file, and say what was done."""
     target = folder / ".env"
-    if target.exists():
-        return False
     template = (folder / ".env.example").read_text(encoding="utf-8")
-    target.write_text(fill_template(template), encoding="utf-8")
-    return True
+    if not target.exists():
+        target.write_text(fill_template(template), encoding="utf-8")
+        return "Created"
+
+    current = target.read_text(encoding="utf-8")
+    missing = [name for name in setting_names(template) if name not in setting_names(current)]
+    if not missing:
+        return "Kept existing"
+    lines = [line for line in template.splitlines() if line.partition("=")[0] in missing]
+    target.write_text(current.rstrip("\n") + "\n" + fill_template("\n".join(lines)) + "\n", encoding="utf-8")
+    return f"Added {', '.join(missing)} to"
 
 
 def main() -> None:
     for folder in (ROOT, ROOT / "backend"):
-        created = create_env_file(folder)
-        name = (folder / ".env").relative_to(ROOT)
-        print(f"{'Created' if created else 'Kept existing'} {name}")
+        print(f"{create_env_file(folder)} {(folder / '.env').relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

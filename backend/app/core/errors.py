@@ -41,12 +41,14 @@ class AppError(Exception):
         message: str,
         status_code: int = HTTPStatus.CONFLICT,
         fields: dict[str, str] | None = None,
+        headers: dict[str, str] | None = None,
     ):
         super().__init__(message)
         self.code = code
         self.message = message
         self.status_code = status_code
         self.fields = fields or {}
+        self.headers = headers
 
 
 class RequestIdMiddleware:
@@ -89,7 +91,9 @@ def error_response(
 
 
 def handle_app_error(request: Request, error: AppError) -> JSONResponse:
-    return error_response(request, error.status_code, error.code, error.message, error.fields)
+    return error_response(
+        request, error.status_code, error.code, error.message, error.fields, error.headers
+    )
 
 
 def handle_http_error(request: Request, error: HTTPException) -> JSONResponse:

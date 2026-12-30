@@ -7,7 +7,6 @@ from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
-from app.core.config import Settings
 from app.core.errors import REQUEST_ID_HEADER, AppError
 from app.main import create_app
 
@@ -21,16 +20,8 @@ class Order(BaseModel):
 
 
 @pytest.fixture
-def client():
-    app = create_app(
-        Settings(
-            _env_file=None,
-            db_dsn="localhost:1/NONE",
-            db_app_user="nobody",
-            db_app_password="unused",
-            db_owner_user="nobody",
-        )
-    )
+def client(make_settings):
+    app = create_app(make_settings())
 
     @app.post("/orders")
     def create_order(order: Order):

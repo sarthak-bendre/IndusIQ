@@ -12,6 +12,11 @@ config = context.config
 fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 
+# Tests pass their own settings, so they never touch the development tables.
+settings = config.attributes.get("settings") or MigrationSettings()
+config.attributes["app_user"] = settings.db_app_user  # Read by migrations/grants.py.
+
+
 def run_offline() -> None:
     """Print the SQL instead of running it: alembic upgrade head --sql"""
     context.configure(dialect_name="oracle", target_metadata=Base.metadata, literal_binds=True)
@@ -20,8 +25,6 @@ def run_offline() -> None:
 
 
 def run_online() -> None:
-    # Tests pass their own settings, so they never touch the development tables.
-    settings = config.attributes.get("settings") or MigrationSettings()
     engine = create_engine(
         "oracle+oracledb://",
         connect_args={
