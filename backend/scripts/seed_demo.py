@@ -1,9 +1,12 @@
-"""Add made-up master data, stock and requisitions for a pump manufacturer. Every name here is invented.
+"""Add made-up master data, stock, requisitions and orders for a pump manufacturer.
+
+Every name here is invented.
 
 Safe to run again: records that already exist are left as they are.
 """
 
 import sys
+from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -19,22 +22,45 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # Makes "app" impo
 from app.core.config import Settings
 from app.core.errors import AppError, first_line
 from app.db.session import create_db_engine
-from app.models import Material, Requisition, Role, Supplier, User, Warehouse
+from app.models import Approval, Material, PurchaseOrder, Requisition, Role, Supplier, User, Warehouse
 from app.repositories.inventory import has_balance
+from app.repositories.requisitions import DOCUMENT_TYPE
 from app.repositories.users import get_with_permissions
+from app.schemas.app_settings import AppSettings
 from app.schemas.auth import CurrentUser
 from app.schemas.inventory import AdjustmentCreate, IssueCreate, ReceiptCreate, TransferCreate
 from app.schemas.master_data import MaterialCreate, SupplierCreate, SupplierMaterialCreate, WarehouseCreate
+from app.schemas.orders import (
+    EndRequest,
+    GoodsReceiptCreate,
+    InspectedItem,
+    InspectionCreate,
+    OrderCreate,
+    OrderItemInput,
+    OrderOut,
+    ReceivedItem,
+)
 from app.schemas.requisitions import (
     ApproveRequest,
     ItemInput,
     QuotationCreate,
     RejectRequest,
     RequisitionCreate,
+    RequisitionOut,
+    RequisitionStatus,
     SeenVersion,
 )
 from app.schemas.users import UserCreate
-from app.services import inventory, materials, requisitions, suppliers, warehouses
+from app.services import (
+    app_settings,
+    goods_receipts,
+    inventory,
+    materials,
+    purchase_orders,
+    requisitions,
+    suppliers,
+    warehouses,
+)
 from app.services.auth import describe
 from app.services.users import create_user
 
@@ -142,7 +168,7 @@ SUPPLIERS = [
             ("SHF-SLV-25", "265", 14, 20, 5),
         ],
     ),
-    # Cheap, and the one that will deliver late in the Phase 6 data.
+    # Cheap, and late with its deliveries.
     (
         "Panchganga Traders (demo)",
         "Sachin Jadhav",
@@ -316,7 +342,75 @@ REQUISITIONS = [
         [("BRG-6205", "100", None), ("CST-IMP-160", "30", None)],
         "draft",
     ),
+    (
+        OFFICER,
+        "Bolts and washers for the December pumps",
+        -12,
+        [
+            ("FST-M10-40", "2000", "Rajgad Fasteners (demo)"),
+            ("FST-WSH-M10", "2000", "Rajgad Fasteners (demo)"),
+        ],
+        "approved",
+    ),
+    (
+        PLANNER,
+        "Heavy duty bearings for the January batch",
+        5,
+        [("BRG-6305", "60", "Sahyadri Bearings (demo)")],
+        "approved",
+    ),
+    (
+        OFFICER,
+        "O-rings and nuts are running low",
+        2,
+        [
+            ("SEA-ORG-50", "400", "Panchganga Traders (demo)"),
+            ("FST-NUT-M10", "3000", "Panchganga Traders (demo)"),
+        ],
+        "approved",
+    ),
+    (
+        PLANNER,
+        "Hydraulic oil for the test bench",
+        7,
+        [("LUB-OIL-68", "100", "Indrayani Industrial Supplies (demo)")],
+        "approved",
+    ),
+    (
+        OFFICER,
+        "Steel sheet for the base frames",
+        21,
+        [("SHT-MS-3", "500", "Maratha Steel Centre (demo)")],
+        "approved",
+    ),
 ]
+
+
+@dataclass(frozen=True)
+class SampleOrder:
+    warehouse: str
+    sent_days_ago: int | None  # None leaves it a draft.
+    expected_in_days: int
+    arrived_days_ago: int | None = None
+    arrived: tuple[str, ...] = ()  # One quantity for each line.
+    accepted: tuple[str, ...] = ()  # Empty leaves the delivery waiting for inspection.
+    rejection: str | None = None
+
+
+# By the reason of the requisition: one complete, one with a part still due, one late, one waiting for
+# inspection, and one draft.
+ORDERS = {
+    "Bolts and washers for the December pumps": SampleOrder(
+        "WH-FAST", 20, -16, 17, arrived=("2000", "2000"), accepted=("2000", "2000")
+    ),
+    "Heavy duty bearings for the January batch": SampleOrder(
+        "WH-FAST", 9, 3, 1, arrived=("50",), accepted=("45",), rejection="Rust on the races"
+    ),
+    "O-rings and nuts are running low": SampleOrder("WH-FAST", 10, -6),
+    "Hydraulic oil for the test bench": SampleOrder("WH-MAIN", 5, 1, 0, arrived=("60",)),
+    "Steel sheet for the base frames": SampleOrder("WH-YARD", None, 6),
+}
+COMPANY = AppSettings(company_name="Torna Pumps (demo)", company_address="MIDC Chakan, Pune 410501")
 REJECTION = "We still have 12 in stock. Please ask again in March."
 # For the draft. The cheapest bearing has a minimum order above what is needed.
 # An offer is: supplier, their number, price, lead time in days, minimum order.
@@ -377,7 +471,10 @@ def seed(session: Session) -> dict[str, int]:
             suppliers.add_material(session, None, supplier.supplier_id, offer)
             added["supplier materials"] += 1
     added["stock movements"] = _seed_stock(session)
-    added["requisitions"] = _seed_requisitions(session)
+    new_requisitions = _seed_requisitions(session)
+    added["requisitions"] = len(new_requisitions)
+    added["orders"], added["deliveries"] = _seed_orders(session, new_requisitions)
+    added["company name"] = _seed_company(session)
     return added
 
 
@@ -440,8 +537,8 @@ def _seed_stock(session: Session) -> int:
     return sum(len(change.movements) for change in changes)
 
 
-def _seed_requisitions(session: Session) -> int:
-    """Send each one as far as its stage says. Returns how many were added."""
+def _seed_requisitions(session: Session) -> list[RequisitionOut]:
+    """Send each one as far as its stage says. Returns the ones that were added."""
     material_ids = dict(
         session.execute(
             select(Material.material_code, Material.material_id).where(Material.is_active == True)  # noqa: E712
@@ -452,7 +549,7 @@ def _seed_requisitions(session: Session) -> int:
             select(Supplier.name, Supplier.supplier_id).where(Supplier.is_active == True)  # noqa: E712
         ).all()
     )
-    added = 0
+    added = []
     for raised_by, reason, days, lines, stage in REQUISITIONS:
         is_known = session.scalar(
             select(Requisition.requisition_id).where(Requisition.justification == reason).limit(1)
@@ -475,11 +572,11 @@ def _seed_requisitions(session: Session) -> int:
             ],
         )
         requisition = requisitions.create(session, _sample_user(session, raised_by), data)
-        added += 1
         if stage == "draft":
             _add_quotations(session, requisition, supplier_ids)
         else:
-            _decide(session, requisition, stage)
+            requisition = _decide(session, requisition, stage)
+        added.append(requisition)
     return added
 
 
@@ -501,7 +598,7 @@ def _add_quotations(session: Session, requisition, supplier_ids: dict[str, int])
                 )
 
 
-def _decide(session: Session, requisition, stage: str) -> None:
+def _decide(session: Session, requisition: RequisitionOut, stage: str) -> RequisitionOut:
     """Whoever's turn it is decides, so this also works after the approval rules were changed."""
     number, seen = requisition.requisition_id, SeenVersion(version=requisition.version)
     current = requisitions.submit(session, _sample_user(session, OFFICER), number, seen)
@@ -513,7 +610,97 @@ def _decide(session: Session, requisition, stage: str) -> None:
     if stage == "rejected" and current.waiting_for in PEOPLE:
         approver = _sample_user(session, current.waiting_for)
         data = RejectRequest(version=current.version, comment=REJECTION)
-        requisitions.reject(session, approver, number, data)
+        current = requisitions.reject(session, approver, number, data)
+    return current
+
+
+def _seed_orders(session: Session, new_requisitions: list[RequisitionOut]) -> tuple[int, int]:
+    """Order what was just approved. Returns how many orders and deliveries were added."""
+    officer = _sample_user(session, OFFICER)
+    warehouse_ids = dict(session.execute(select(Warehouse.warehouse_code, Warehouse.warehouse_id)).all())
+    orders = deliveries = 0
+    for requisition in new_requisitions:
+        sample = ORDERS.get(requisition.justification)
+        # The approval rules may have been changed, so that it is still waiting.
+        if sample is None or requisition.status != RequisitionStatus.APPROVED:
+            continue
+        data = OrderCreate(
+            requisition_id=requisition.requisition_id,
+            supplier_id=requisition.items[0].preferred_supplier_id,
+            warehouse_id=warehouse_ids[sample.warehouse],
+            expected_date=date.today() + timedelta(days=max(sample.expected_in_days, 0)),
+            items=[
+                OrderItemInput(
+                    req_item_id=item.req_item_id,
+                    quantity=item.quantity,
+                    unit_price=item.estimated_unit_price,
+                )
+                for item in requisition.items
+            ],
+        )
+        order = purchase_orders.create(session, officer, data)
+        orders += 1
+        if sample.sent_days_ago is None:
+            continue
+        order = purchase_orders.send(session, officer, order.po_id, SeenVersion(version=order.version))
+        if sample.arrived:
+            _seed_delivery(session, order, sample)
+            deliveries += 1
+            if purchase_orders.get_order(session, officer, order.po_id).status == "received":
+                purchase_orders.close(session, officer, order.po_id, EndRequest())
+        _move_back(session, order, sample)
+    return orders, deliveries
+
+
+def _seed_delivery(session: Session, order: OrderOut, sample: SampleOrder) -> None:
+    keeper = _sample_user(session, STOREKEEPER).user_id
+    data = GoodsReceiptCreate(
+        warehouse_id=order.warehouse_id,
+        received_on=date.today() - timedelta(days=sample.arrived_days_ago),
+        delivery_note=f"Challan {100 + order.po_id}",
+        items=[
+            ReceivedItem(po_item_id=item.po_item_id, quantity=Decimal(quantity))
+            for item, quantity in zip(order.items, sample.arrived, strict=True)
+        ],
+    )
+    receipt = goods_receipts.receive(session, keeper, order.po_id, uuid4().hex, data)
+    if sample.accepted:
+        results = [
+            InspectedItem(
+                receipt_item_id=item.receipt_item_id,
+                accepted_quantity=Decimal(quantity),
+                reason=sample.rejection,
+            )
+            for item, quantity in zip(receipt.items, sample.accepted, strict=True)
+        ]
+        inspection = InspectionCreate(items=results)
+        goods_receipts.inspect(session, keeper, receipt.receipt_id, uuid4().hex, inspection)
+
+
+def _move_back(session: Session, order: OrderOut, sample: SampleOrder) -> None:
+    """The services allow no order that is late from the start, so change the dates afterwards."""
+    sent_at = order.sent_at - timedelta(days=sample.sent_days_ago)
+    record = session.get(PurchaseOrder, order.po_id)
+    record.created_at = record.sent_at = sent_at
+    record.expected_date = date.today() + timedelta(days=sample.expected_in_days)
+    requisition = session.get(Requisition, order.requisition_id)
+    requisition.created_at = requisition.submitted_at = sent_at - timedelta(days=2)
+    decisions = select(Approval).where(
+        Approval.document_type == DOCUMENT_TYPE, Approval.document_id == requisition.requisition_id
+    )
+    for decision in session.scalars(decisions):
+        decision.decided_at = sent_at - timedelta(days=1)
+    session.commit()
+
+
+def _seed_company(session: Session) -> int:
+    """Printed orders need a buyer. Leaves a name that someone entered."""
+    current = app_settings.get(session)
+    if current.company_name or current.company_address:
+        return 0
+    names = COMPANY.model_dump(include={"company_name", "company_address"})
+    app_settings.replace(session, None, current.model_copy(update=names))
+    return 1
 
 
 def _sample_user(session: Session, role_name: str) -> CurrentUser:

@@ -18,13 +18,15 @@ def run_once[Result: BaseModel](
     request: BaseModel,
     result_type: type[Result],
     work: Callable[[], Result],
+    about: str = "",
 ) -> Result:
     """Do the work and commit. If this user already sent this key, return the first result instead.
 
     The key is saved in the same transaction as the work. So a request that fails leaves no key
     behind and may be sent again, and a repeat that arrives early waits here for the first one.
+    about names the document, if the request itself does not.
     """
-    content = f"{type(request).__name__} {request.model_dump_json()}"
+    content = f"{type(request).__name__} {about} {request.model_dump_json()}"
     request_hash = sha256(content.encode()).hexdigest()
     entry = IdempotencyKey(user_id=user_id, request_key=request_key, request_hash=request_hash)
     session.add(entry)
@@ -38,7 +40,7 @@ def run_once[Result: BaseModel](
         if first.request_hash != request_hash:
             raise AppError(
                 "key_reused",
-                "This form was already saved once with different values. Close it and check the stock.",
+                "This form was already saved once with different values. Close it and check what was saved.",
             ) from None
         return result_type.model_validate(first.response)
 

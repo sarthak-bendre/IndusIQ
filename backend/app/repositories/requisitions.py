@@ -1,11 +1,10 @@
-import re
 from collections.abc import Collection
 
 from sqlalchemy import exists, or_, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.models import Approval, Material, Requisition, RequisitionItem, Role, SupplierQuotation, User
-from app.repositories.records import contains_text, fetch_page
+from app.repositories.records import contains_text, document_id, fetch_page
 from app.schemas.common import PageRequest
 from app.schemas.requisitions import Decision, RequisitionFilter, RequisitionStatus
 
@@ -56,9 +55,8 @@ def _matches(text: str):
             contains_text(text, Material.material_code, Material.material_name),
         ),
     ]
-    # "PR-0012", "pr 12" and "12" all mean the same one.
-    if number := re.fullmatch(r"(?:pr[-\s]*)?0*(\d{1,9})", text, re.IGNORECASE):
-        conditions.append(Requisition.requisition_id == int(number[1]))
+    if requisition_id := document_id(text, "PR"):
+        conditions.append(Requisition.requisition_id == requisition_id)
     return or_(*conditions)
 
 

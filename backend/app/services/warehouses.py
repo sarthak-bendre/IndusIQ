@@ -2,6 +2,7 @@
 
 from sqlalchemy.orm import Session
 
+from app.core.errors import invalid_field
 from app.models import Warehouse
 from app.repositories import master_data
 from app.schemas.common import Page, PageRequest, to_page
@@ -27,6 +28,16 @@ def list_warehouses(
 ) -> Page[WarehouseOut]:
     found, total = master_data.search_warehouses(session, page, sort, search, is_active)
     return to_page([WarehouseOut.model_validate(warehouse) for warehouse in found], total, page)
+
+
+def find_active(session: Session, warehouse_id: int, field: str = "warehouse_id") -> Warehouse:
+    """field is where the page shows a problem."""
+    warehouse = session.get(Warehouse, warehouse_id)
+    if warehouse is None:
+        raise invalid_field(field, "Choose a warehouse from the list.")
+    if not warehouse.is_active:
+        raise invalid_field(field, f"{warehouse.warehouse_code} is deactivated. Choose another warehouse.")
+    return warehouse
 
 
 def create_warehouse(session: Session, actor_id: int | None, data: WarehouseCreate) -> WarehouseOut:

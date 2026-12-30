@@ -3,14 +3,14 @@
 Every change locks the requisition first, so two people cannot change or decide it at the same time.
 """
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from decimal import Decimal
 from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.core.errors import AppError
-from app.core.permissions import SEES_REQUISITION_VALUE, PermissionCode, approval_permission
+from app.core.errors import AppError, invalid_field
+from app.core.permissions import SEES_PURCHASE_VALUE, PermissionCode, approval_permission
 from app.db.types import utc_now
 from app.models import (
     Approval,
@@ -18,10 +18,9 @@ from app.models import (
     Material,
     Requisition,
     RequisitionItem,
-    Supplier,
     SupplierQuotation,
 )
-from app.repositories import approval_rules, master_data, requisitions
+from app.repositories import approval_rules, master_data, purchase_orders, requisitions
 from app.repositories.records import add, lock
 from app.schemas.auth import CurrentUser
 from app.schemas.common import Page, PageRequest, plain_number, to_page
@@ -43,11 +42,13 @@ from app.schemas.requisitions import (
     RequisitionUpdate,
     SeenVersion,
 )
-from app.services import audit
+from app.services import audit, suppliers
 from app.services.materials import check_whole
 
 # The most that total_value can hold.
 MAX_TOTAL = Decimal("99999999999999")
+CAN_BE_ORDERED = (RequisitionStatus.APPROVED, RequisitionStatus.PARTLY_ORDERED)
+CAN_BE_REVISED = (RequisitionStatus.REJECTED, *CAN_BE_ORDERED)
 
 
 def list_requisitions(
@@ -93,7 +94,12 @@ def update(
     before = _describe(requisition)
     requisition.justification = data.justification
     requisition.needed_by = data.needed_by
-    requisition.items = _build_items(session, user, requisition.items, data.items)
+    # Asked before the lines change, because a query sends pending changes to Oracle.
+    on_orders = purchase_orders.ordered_by_line(session, requisition_id)
+    sent = purchase_orders.ordered_by_line(session, requisition_id, sent_only=True)
+    items = _build_items(session, user, requisition.items, data.items)
+    _keep_what_is_ordered(on_orders, sent, requisition.items, items)
+    requisition.items = items
     return _save_content(session, user, requisition, before)
 
 
@@ -121,11 +127,12 @@ def submit(session: Session, user: CurrentUser, requisition_id: int, seen: SeenV
 
 
 def revise(session: Session, user: CurrentUser, requisition_id: int) -> RequisitionOut:
-    """Turn a rejected requisition back into a draft."""
+    """Turn it back into a draft, which must be approved again before anything more is ordered."""
     requisition = _lock(session, requisition_id)
     _require_editor(requisition, user)
-    if requisition.status != RequisitionStatus.REJECTED:
-        raise AppError("wrong_status", "Only a rejected requisition can be revised.")
+    if requisition.status not in CAN_BE_REVISED:
+        message = f"This requisition {_STATUS_WORDS[requisition.status]}, so it cannot be revised."
+        raise AppError("wrong_status", message)
     requisition.status = RequisitionStatus.DRAFT
     return _finish(session, user, requisition, "reopened")
 
@@ -140,7 +147,7 @@ def add_quotation(
     item = next((item for item in requisition.items if item.req_item_id == req_item_id), None)
     if item is None:
         raise AppError("not_found", "There is no such line.", status_code=404)
-    supplier = _find_supplier(session, data.supplier_id, "supplier_id")
+    supplier = suppliers.find_active(session, data.supplier_id, "supplier_id")
     if any(quotation.supplier_id == data.supplier_id for quotation in item.quotations):
         message = "This supplier already has a quotation here. Edit that one."
         raise AppError("already_added", message, fields={"supplier_id": message})
@@ -190,7 +197,7 @@ def choose_quotation(
     requisition = _lock_draft(session, user, requisition_id)
     item, quotation = _find_quotation(requisition, quotation_id)
     before = _describe(requisition)
-    item.preferred_supplier = _find_supplier(session, quotation.supplier_id, "supplier_id")
+    item.preferred_supplier = suppliers.find_active(session, quotation.supplier_id, "supplier_id")
     item.estimated_unit_price = quotation.unit_price
     return _save_content(session, user, requisition, before)
 
@@ -204,7 +211,8 @@ def approve(session: Session, user: CurrentUser, requisition_id: int, data: Appr
     if later_steps:
         later_steps[0].decision = Decision.PENDING
     else:
-        requisition.status = RequisitionStatus.APPROVED
+        # Not always "approved": part of it may have been ordered before it was revised.
+        requisition.status = _status_by_orders(session, requisition)
     return _finish(session, user, requisition, "approved", after=_describe_decision(step))
 
 
@@ -276,13 +284,64 @@ def _rules_for(session: Session, total_value: Decimal) -> list[ApprovalRule]:
     ]
 
 
+# Ordering. services/purchase_orders.py calls these, with the requisition locked.
+
+
+def lock_for_order(session: Session, requisition_id: int) -> Requisition:
+    """Lock it before the order, always. The lock keeps two orders from taking the same quantity."""
+    return _lock(session, requisition_id)
+
+
+def require_approval(requisition: Requisition) -> None:
+    if requisition.status not in CAN_BE_ORDERED:
+        message = f"{requisition.number} {_STATUS_WORDS[requisition.status]}, so nothing can be ordered."
+        raise AppError("not_approved", message)
+
+
+def orders_changed(session: Session, requisition: Requisition) -> None:
+    """One that is being revised stays a draft. Approving it again sets the right status."""
+    if requisition.status in (*CAN_BE_ORDERED, RequisitionStatus.ORDERED):
+        requisition.status = _status_by_orders(session, requisition)
+
+
+def _status_by_orders(session: Session, requisition: Requisition) -> RequisitionStatus:
+    ordered = purchase_orders.ordered_by_line(session, requisition.requisition_id, sent_only=True)
+    if all(ordered.get(item.req_item_id, 0) >= item.quantity for item in requisition.items):
+        return RequisitionStatus.ORDERED
+    return RequisitionStatus.PARTLY_ORDERED if any(ordered.values()) else RequisitionStatus.APPROVED
+
+
+def _keep_what_is_ordered(
+    on_orders: Collection[int],
+    sent: Mapping[int, Decimal],
+    before: Collection[RequisitionItem],
+    after: Collection[RequisitionItem],
+) -> None:
+    """Every order points to its lines, also a draft or a cancelled one, so those lines have to stay.
+
+    Their quantity can drop to what suppliers were already asked for.
+    """
+    for item in before:
+        if item.req_item_id in on_orders and item not in after:
+            message = (
+                f"{item.material.material_code} is on an order, so its line has to stay."
+                " Lower its quantity instead."
+            )
+            raise invalid_field("items", message)
+    for index, item in enumerate(after):
+        least = sent.get(item.req_item_id, 0)
+        if item.quantity < least:
+            message = f"{plain_number(least)} {item.material.unit} are already ordered, so enter at least that."
+            raise invalid_field(f"items.{index}.quantity", message)
+
+
 # Checks
 
 _STATUS_WORDS = {
-    RequisitionStatus.DRAFT: "is a draft again",
+    RequisitionStatus.DRAFT: "is a draft",
     RequisitionStatus.SUBMITTED: "is waiting for approval",
-    RequisitionStatus.APPROVED: "is already approved",
-    RequisitionStatus.REJECTED: "is already rejected",
+    RequisitionStatus.APPROVED: "is approved",
+    RequisitionStatus.REJECTED: "is rejected",
     RequisitionStatus.PARTLY_ORDERED: "is already being ordered",
     RequisitionStatus.ORDERED: "is already ordered",
 }
@@ -345,19 +404,6 @@ def _require_ready(item: RequisitionItem, user: CurrentUser) -> None:
         raise AppError("not_ready", problem)
 
 
-def _refuse_field(field: str, message: str) -> AppError:
-    return AppError("validation_error", message, status_code=422, fields={field: message})
-
-
-def _find_supplier(session: Session, supplier_id: int, field: str) -> Supplier:
-    supplier = session.get(Supplier, supplier_id)
-    if supplier is None:
-        raise _refuse_field(field, "Choose a supplier from the list.")
-    if not supplier.is_active:
-        raise _refuse_field(field, f"{supplier.name} is deactivated. Choose another supplier.")
-    return supplier
-
-
 def _find_quotation(
     requisition: Requisition, quotation_id: int
 ) -> tuple[RequisitionItem, SupplierQuotation]:
@@ -381,14 +427,14 @@ def _build_items(
     for index, data in enumerate(wanted):
         material = materials.get(data.material_id)
         if material is None:
-            raise _refuse_field(f"items.{index}.material_id", "Choose a material from the list.")
+            raise invalid_field(f"items.{index}.material_id", "Choose a material from the list.")
         if not material.is_active:
             message = f"{material.material_code} is deactivated. Choose another material."
-            raise _refuse_field(f"items.{index}.material_id", message)
+            raise invalid_field(f"items.{index}.material_id", message)
         check_whole(material.unit, **{f"items.{index}.quantity": data.quantity})
         supplier = None
         if data.preferred_supplier_id is not None:
-            supplier = _find_supplier(
+            supplier = suppliers.find_active(
                 session, data.preferred_supplier_id, f"items.{index}.preferred_supplier_id"
             )
 
@@ -409,7 +455,7 @@ def _price_for(
 ) -> Decimal | None:
     if not user.can(PermissionCode.SUPPLIER_VIEW_PRICES):
         if data.estimated_unit_price is not None:
-            raise _refuse_field(f"items.{index}.estimated_unit_price", "Your role cannot set prices.")
+            raise invalid_field(f"items.{index}.estimated_unit_price", "Your role cannot set prices.")
         # They cannot see the price, so they do not know that saving would replace it.
         same_supplier = item.preferred_supplier_id == data.preferred_supplier_id
         if item.estimated_unit_price is not None and same_supplier:
@@ -527,7 +573,7 @@ def _summary(requisition: Requisition, user: CurrentUser, waiting_for: str | Non
         "status": requisition.status,
         "justification": requisition.justification,
         "needed_by": requisition.needed_by,
-        "total_value": requisition.total_value if user.can(*SEES_REQUISITION_VALUE) else None,
+        "total_value": requisition.total_value if user.can(*SEES_PURCHASE_VALUE) else None,
         "materials": [item.material.material_code for item in requisition.items],
         "requested_by": requisition.requested_by,
         "requested_by_name": requisition.requester.name,
@@ -542,14 +588,24 @@ def _to_out(session: Session, requisition: Requisition, user: CurrentUser) -> Re
     steps = _current_steps(requisition, approvals)
     step = _pending(steps)
     is_draft = requisition.status == RequisitionStatus.DRAFT
+    # Drafts count here, so that two people do not order the same goods.
+    ordered = purchase_orders.ordered_by_line(session, requisition.requisition_id)
+    items = [_item_out(item, user, ordered.get(item.req_item_id, Decimal(0))) for item in requisition.items]
     is_my_turn = step is not None and _is_turn_of(step, user)
     blocked_reason = _conflict_of_interest(requisition, steps, user) if is_my_turn else None
 
     actions = []
     if _may_edit(requisition, user) and is_draft:
         actions.append("edit")
-    if _may_edit(requisition, user) and requisition.status == RequisitionStatus.REJECTED:
+    if _may_edit(requisition, user) and requisition.status in CAN_BE_REVISED:
         actions.append("revise")
+    if (
+        requisition.status in CAN_BE_ORDERED
+        and any(item.remaining_quantity for item in items)
+        and user.can(PermissionCode.PURCHASE_ORDER_MANAGE)
+        and user.can(PermissionCode.SUPPLIER_VIEW_PRICES)
+    ):
+        actions.append("order")
     if is_my_turn and not blocked_reason:
         actions.append("decide")
 
@@ -559,7 +615,7 @@ def _to_out(session: Session, requisition: Requisition, user: CurrentUser) -> Re
     return RequisitionOut(
         **_summary(requisition, user, step and step.role.role_name),
         version=requisition.version,
-        items=[_item_out(item, user) for item in requisition.items],
+        items=items,
         approvals=[_approval_out(approval) for approval in approvals],
         steps_if_submitted=next_steps,
         actions=actions,
@@ -574,8 +630,8 @@ def _is_chosen(item: RequisitionItem, quotation: SupplierQuotation) -> bool:
     )
 
 
-def _item_out(item: RequisitionItem, user: CurrentUser) -> ItemOut:
-    sees_value = user.can(*SEES_REQUISITION_VALUE)
+def _item_out(item: RequisitionItem, user: CurrentUser, ordered: Decimal) -> ItemOut:
+    sees_value = user.can(*SEES_PURCHASE_VALUE)
     return ItemOut(
         req_item_id=item.req_item_id,
         material_id=item.material_id,
@@ -583,6 +639,7 @@ def _item_out(item: RequisitionItem, user: CurrentUser) -> ItemOut:
         material_name=item.material.material_name,
         unit=item.material.unit,
         quantity=item.quantity,
+        remaining_quantity=max(Decimal(0), item.quantity - ordered),
         estimated_unit_price=item.estimated_unit_price if sees_value else None,
         value=item.value if sees_value else None,
         preferred_supplier_id=item.preferred_supplier_id,

@@ -10,9 +10,8 @@ import { formatDate, formatMoney } from '../../lib/format.js';
 import { useList } from '../../lib/records.js';
 import { useUrlFilters } from '../../lib/useUrlFilters.js';
 import { CAN_SEE_VALUE } from './access.js';
+import MaterialCodes from './MaterialCodes.jsx';
 import RequisitionStatus, { STATUSES } from './RequisitionStatus.jsx';
-
-const SHOWN_CODES = 3;
 
 const COLUMNS = [
   {
@@ -30,16 +29,7 @@ const COLUMNS = [
   {
     header: 'Materials',
     className: 'whitespace-nowrap',
-    render: ({ materials }) => (
-      <>
-        {materials.slice(0, SHOWN_CODES).map((code) => (
-          <p key={code}>{code}</p>
-        ))}
-        {materials.length > SHOWN_CODES && (
-          <p className="text-ink-soft">and {materials.length - SHOWN_CODES} more</p>
-        )}
-      </>
-    ),
+    render: ({ materials }) => <MaterialCodes codes={materials} />,
   },
   {
     header: 'Raised by',
@@ -102,11 +92,7 @@ export default function RequisitionsPage() {
           label="Status"
           options={[
             { value: '', label: 'All' },
-            // Ordering starts in Phase 6.
-            ...['draft', 'submitted', 'approved', 'rejected'].map((value) => ({
-              value,
-              label: STATUSES[value].label,
-            })),
+            ...Object.entries(STATUSES).map(([value, { label }]) => ({ value, label })),
           ]}
           {...bind('status')}
         />

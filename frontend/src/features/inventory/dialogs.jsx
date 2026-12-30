@@ -15,16 +15,9 @@ const REASONS = {
   adjustments: ['Regular count', 'Damaged', 'Lost'],
 };
 
-/** crypto.randomUUID would be shorter, but browsers offer it only over HTTPS. */
-function newRequestKey() {
-  return Array.from(crypto.getRandomValues(new Uint32Array(4)), (part) => part.toString(16)).join('-');
-}
-
 /** One stock action. `fixed` holds the values that are sent but not asked for. */
 function StockDialog({ title, confirm, action, schema, defaultValues, fixed, onClose, children }) {
-  // One key for as long as the dialog is open, so sending it twice counts once.
-  const [requestKey] = useState(newRequestKey);
-  const change = useStockAction(action, requestKey);
+  const change = useStockAction(`/inventory/${action}`);
 
   return (
     <FormDialog

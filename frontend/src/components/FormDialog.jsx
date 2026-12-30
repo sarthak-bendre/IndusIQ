@@ -16,6 +16,7 @@ import Modal from './Modal.jsx';
 export default function FormDialog({
   title,
   confirm,
+  dismiss,
   schema,
   defaultValues,
   save,
@@ -50,20 +51,20 @@ export default function FormDialog({
       <form onSubmit={handleSubmit(submit)} noValidate className="space-y-5">
         <ErrorMessage>{errors.root?.message}</ErrorMessage>
         {children(field, setValue)}
-        <DialogButtons confirm={confirm} isBusy={isSubmitting} onClose={onClose} />
+        <DialogButtons confirm={confirm} dismiss={dismiss} isBusy={isSubmitting} onClose={onClose} />
       </form>
     </Modal>
   );
 }
 
-export function DialogButtons({ confirm, isBusy, onClose }) {
+export function DialogButtons({ confirm, dismiss = 'Cancel', isBusy, onClose }) {
   return (
     <div className="flex flex-wrap gap-3 pt-2">
       <Button type="submit" disabled={isBusy}>
         {confirm}
       </Button>
       <Button look="secondary" onClick={onClose}>
-        Cancel
+        {dismiss}
       </Button>
     </div>
   );

@@ -50,6 +50,24 @@ export function ApproveDialog({ requisition, path, onClose }) {
   );
 }
 
+/** For an approved requisition. A rejected one has nothing to lose, so nobody is asked. */
+export function ReviseDialog({ requisition, path, onClose }) {
+  const revise = useAdd(`${path}/revise`);
+  return (
+    <ConfirmDialog
+      title={`Revise ${requisition.number}?`}
+      confirm="Revise"
+      change={revise}
+      onClose={onClose}
+    >
+      <p>
+        It goes back to being a draft and has to be approved again. Until then, nothing more in it can be
+        ordered. Orders that were already sent go on.
+      </p>
+    </ConfirmDialog>
+  );
+}
+
 export function RejectDialog({ requisition, path, onClose }) {
   const reject = useAdd(`${path}/reject`);
   return (

@@ -31,8 +31,8 @@ SEES_STANDARD_COST = (
     PermissionCode.SUPPLIER_VIEW_PRICES,
     PermissionCode.SPEND_VIEW,
 )
-# Whoever approves by value must see the value.
-SEES_REQUISITION_VALUE = (
+# On requisitions and orders. Whoever approves by value must see the value.
+SEES_PURCHASE_VALUE = (
     PermissionCode.SUPPLIER_VIEW_PRICES,
     PermissionCode.REQUISITION_APPROVE,
     PermissionCode.REQUISITION_APPROVE_HIGH_VALUE,

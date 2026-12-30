@@ -6,6 +6,10 @@ const SENTENCES = {
   'user password_reset': ({ entity_name: name }) => `Reset the password of ${name}`,
   'role permissions_changed': ({ entity_name: name }) => `Changed what ${name} may do`,
   'approval_rules updated': () => 'Changed the approval rules',
+  'settings updated': () => 'Changed the settings',
+  'purchase_order sent': ({ entity_name: name }) => `Marked order ${name} as sent`,
+  'goods_receipt received': ({ entity_name: name }) => `Recorded delivery ${name}`,
+  'goods_receipt inspected': ({ entity_name: name }) => `Inspected delivery ${name}`,
   'permission denied': ({ entity_id: code }) => `Refused: needs ${code}`,
 };
 const VERBS = {
@@ -22,6 +26,8 @@ const VERBS = {
   rejected: 'Rejected',
   reopened: 'Reopened',
   removed: 'Removed',
+  cancelled: 'Cancelled',
+  closed: 'Closed',
 };
 
 const words = (name) => name.replaceAll('_', ' ');

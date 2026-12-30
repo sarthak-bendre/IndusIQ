@@ -9,6 +9,8 @@ export const STATUSES = {
   ordered: { label: 'Ordered', tone: 'good' },
 };
 
+export const isApproved = ({ status }) => ['approved', 'partly_ordered', 'ordered'].includes(status);
+
 export default function RequisitionStatus({ requisition }) {
   const { label, tone } = STATUSES[requisition.status];
   return (

@@ -1,11 +1,13 @@
 import { Link } from 'react-router';
 
+import { useAuth } from '../../auth/authContext.js';
 import DataTable from '../../components/DataTable.jsx';
 import { SearchBox } from '../../components/filters.jsx';
 import FormField from '../../components/FormField.jsx';
 import { formatChange, formatDateTime, formatQuantity, startOfDay } from '../../lib/format.js';
 import { useList } from '../../lib/records.js';
 import { useUrlFilters } from '../../lib/useUrlFilters.js';
+import { CAN_VIEW_ORDERS } from '../procurement/access.js';
 import { useWarehouseOptions } from './useWarehouseOptions.js';
 
 const TYPES = [
@@ -21,6 +23,17 @@ function describe({ movement_type: type, other_warehouse_code: other }) {
   if (type === 'transfer_out') return `Transferred to ${other}`;
   if (type === 'transfer_in') return `Transferred from ${other}`;
   return TYPES.find(({ value }) => value === type).label;
+}
+
+/** The document behind a movement. A delivery has a page of its own. */
+function Reference({ movement: { reference_type: type, reference_id: number } }) {
+  const { can } = useAuth();
+  if (type !== 'goods_receipt' || !can(...CAN_VIEW_ORDERS)) return number;
+  return (
+    <Link to={`/procurement/deliveries?search=${number}`} className="text-link">
+      {number}
+    </Link>
+  );
 }
 
 const COLUMNS = [
@@ -54,7 +67,12 @@ const COLUMNS = [
       <>
         <p>{describe(movement)}</p>
         <p className="text-ink-soft">
-          {[movement.reason, movement.reference_id].filter(Boolean).join(', ')}
+          {movement.reason}
+          {movement.reference_id && (
+            <>
+              , <Reference movement={movement} />
+            </>
+          )}
         </p>
       </>
     ),

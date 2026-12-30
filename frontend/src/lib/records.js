@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 
 import { client } from '../api/client.js';
 import { useChange } from './useChange.js';
@@ -38,10 +39,19 @@ export const useRemove = (path) => useChange(() => client.delete(path), KEY);
 export const useSetActive = (path) =>
   useChange((isActive) => client.post(`${path}/${isActive ? 'activate' : 'deactivate'}`), KEY);
 
-/** The request key makes a repeat harmless: a second click, or a retry after a lost connection. */
-export const useStockAction = (action, requestKey) =>
-  useChange(
-    (values) =>
-      client.post(`/inventory/${action}`, values, { headers: { 'Idempotency-Key': requestKey } }),
+/** crypto.randomUUID would be shorter, but browsers offer it only over HTTPS. */
+function newRequestKey() {
+  return Array.from(crypto.getRandomValues(new Uint32Array(4)), (part) => part.toString(16)).join('-');
+}
+
+/**
+ * An action that changes stock. It keeps one request key for as long as its form is open, which makes
+ * a repeat harmless: a second click, or a retry after a lost connection.
+ */
+export function useStockAction(path) {
+  const [requestKey] = useState(newRequestKey);
+  return useChange(
+    (values) => client.post(path, values, { headers: { 'Idempotency-Key': requestKey } }),
     KEY,
   );
+}

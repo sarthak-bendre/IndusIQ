@@ -7,6 +7,7 @@ const TABS = [
   { to: '/admin/users', label: 'Users', permission: 'system.manage' },
   { to: '/admin/roles', label: 'Roles', permission: 'system.manage' },
   { to: '/admin/approval-rules', label: 'Approval rules', permission: 'system.manage' },
+  { to: '/admin/settings', label: 'Settings', permission: 'system.manage' },
   { to: '/admin/audit', label: 'Audit log', permission: 'audit.view' },
 ];
 

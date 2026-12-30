@@ -12,6 +12,10 @@ from app.models.access import Role, User
 from app.models.master_data import Material, Supplier
 
 
+def line_value(quantity: Decimal, unit_price: Decimal) -> Decimal:
+    return (quantity * unit_price).quantize(Decimal("0.0001"), ROUND_HALF_UP)
+
+
 class Requisition(Base):
     """A request to buy materials."""
 
@@ -76,9 +80,7 @@ class RequisitionItem(Base):
     )
 
     def value_at(self, unit_price: Decimal | None) -> Decimal | None:
-        if unit_price is None:
-            return None
-        return (self.quantity * unit_price).quantize(Decimal("0.0001"), ROUND_HALF_UP)
+        return None if unit_price is None else line_value(self.quantity, unit_price)
 
     @property
     def value(self) -> Decimal | None:

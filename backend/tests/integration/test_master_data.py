@@ -1,18 +1,27 @@
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from decimal import Decimal
 
 import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import DatabaseError
 
-from app.models import Material, Requisition, Supplier, SupplierMaterial, SupplierQuotation
+from app.models import (
+    Material,
+    PurchaseOrder,
+    Requisition,
+    Supplier,
+    SupplierMaterial,
+    SupplierQuotation,
+)
 from app.repositories.inventory import find_mismatches
 from app.services import suppliers
 from scripts.seed_demo import (
     COUNTS,
     ISSUES,
     MATERIALS,
+    ORDERS,
     QUOTATIONS,
     REQUISITIONS,
     SUPPLIERS,
@@ -322,6 +331,9 @@ def test_the_sample_data_is_complete_and_can_be_run_twice(db):
             "supplier materials": offers,
             "stock movements": sum(map(len, MATERIALS.values())) + 2 * len(TRANSFERS) + len(ISSUES) + len(COUNTS),
             "requisitions": len(REQUISITIONS),
+            "orders": len(ORDERS),
+            "deliveries": sum(1 for order in ORDERS.values() if order.arrived),
+            "company name": 1,
         }
         assert set(seed(session).values()) == {0}
         assert find_mismatches(session) == []
@@ -336,6 +348,24 @@ def test_the_sample_data_is_complete_and_can_be_run_twice(db):
             ("submitted", 16600),
             ("rejected", 129900),
             ("draft", 47400),
+            ("ordered", 16200),
+            ("ordered", 18720),
+            ("ordered", 10400),
+            ("ordered", 18300),
+            ("approved", 34250),
+        ]
+        orders = session.execute(
+            select(PurchaseOrder.status, PurchaseOrder.expected_date)
+            .join(PurchaseOrder.requisition)
+            .where(Requisition.justification.in_(ORDERS))
+            .order_by(PurchaseOrder.po_id)
+        )
+        assert [(status, expected < date.today()) for status, expected in orders] == [
+            ("closed", True),
+            ("partially_received", False),
+            ("sent", True),
+            ("partially_received", False),
+            ("draft", False),
         ]
         assert session.scalar(select(func.count(SupplierQuotation.quotation_id))) >= sum(
             map(len, QUOTATIONS.values())

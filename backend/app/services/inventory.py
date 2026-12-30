@@ -4,12 +4,13 @@ Every change is one transaction: lock the balances, check the rule, update the b
 movement and the audit entry, commit. If any step fails, none of it happened.
 """
 
+from collections.abc import Iterable
 from decimal import Decimal
 from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
-from app.core.errors import AppError
+from app.core.errors import AppError, invalid_field
 from app.models import Inventory, Material, StockMovement, Warehouse
 from app.repositories import inventory
 from app.repositories.records import lock as lock_row
@@ -90,7 +91,7 @@ def issue(session: Session, user_id: int, request_key: str, data: IssueCreate) -
 def transfer(session: Session, user_id: int, request_key: str, data: TransferCreate) -> StockChange:
     def work() -> StockChange:
         if data.from_warehouse_id == data.to_warehouse_id:
-            raise _invalid("to_warehouse_id", "Choose a different warehouse.")
+            raise invalid_field("to_warehouse_id", "Choose a different warehouse.")
         material, (source, target) = _find(
             session, data, from_warehouse_id=data.from_warehouse_id, to_warehouse_id=data.to_warehouse_id
         )
@@ -131,18 +132,40 @@ def adjust(session: Session, user_id: int, request_key: str, data: AdjustmentCre
     return run_once(session, user_id, request_key, data, StockChange, work)
 
 
+def add_delivered(
+    session: Session,
+    user_id: int,
+    warehouse: Warehouse,
+    accepted: Iterable[tuple[Material, Decimal]],
+    order_number: str,
+    receipt_number: str,
+) -> None:
+    """Add what passed inspection. The caller commits, so stock and inspection succeed or fail together.
+
+    A material or warehouse may be deactivated by now: the goods are there, so stock must say so.
+    """
+    for material, quantity in sorted(accepted, key=lambda line: line[0].material_id):
+        (balance,) = _lock_balances(session, material, warehouse)
+        data = StockAction(
+            material_id=material.material_id, reason=f"Delivered for {order_number}", reference=receipt_number
+        )
+        _move(
+            session, user_id, balance, MovementType.RECEIPT, quantity, data, reference_type="goods_receipt"
+        )
+
+
 # The five steps
 
 
 def _find(session: Session, data: StockAction, **warehouse_ids: int) -> tuple[Material, list[Warehouse]]:
     material = session.get(Material, data.material_id)
     if material is None:
-        raise _invalid("material_id", "Choose a material from the list.")
+        raise invalid_field("material_id", "Choose a material from the list.")
     warehouses = []
     for field, warehouse_id in warehouse_ids.items():
         warehouse = session.get(Warehouse, warehouse_id)
         if warehouse is None:
-            raise _invalid(field, "Choose a warehouse from the list.")
+            raise invalid_field(field, "Choose a warehouse from the list.")
         warehouses.append(warehouse)
     return material, warehouses
 
@@ -178,6 +201,7 @@ def _move(
     change: Decimal,
     data: StockAction,
     transfer_group_id: str | None = None,
+    reference_type: str = "document",
 ) -> StockMovement:
     """Change a locked balance, and write the movement that explains it."""
     if balance.quantity_available + change < 0:
@@ -192,7 +216,7 @@ def _move(
         quantity=change,
         balance_after=balance.quantity_on_hand,
         reason=data.reason,
-        reference_type="document" if data.reference else None,
+        reference_type=reference_type if data.reference else None,
         reference_id=data.reference,
         transfer_group_id=transfer_group_id,
         performed_by=user_id,
@@ -229,10 +253,6 @@ def _require_active(**records_by_field: Material | Warehouse) -> None:
             kind = "material" if isinstance(record, Material) else "warehouse"
             message = f"This {kind} is deactivated, so nothing can be added to it."
             raise AppError("inactive", message, fields={field: message})
-
-
-def _invalid(field: str, message: str) -> AppError:
-    return AppError("validation_error", message, status_code=422, fields={field: message})
 
 
 def _balance_out(balance: Inventory) -> BalanceOut:

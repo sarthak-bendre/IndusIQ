@@ -1,5 +1,6 @@
 """Queries that work for any table."""
 
+import re
 from collections.abc import Mapping
 
 from sqlalchemy import ColumnElement, Select, func, inspect, or_, select
@@ -25,6 +26,12 @@ def lock[Model: Base](session: Session, model: type[Model], record_id: int) -> M
 def contains_text(search: str, *columns: InstrumentedAttribute) -> ColumnElement[bool]:
     """Match any of the columns, ignoring upper and lower case."""
     return or_(*(func.lower(column).contains(search.lower(), autoescape=True) for column in columns))
+
+
+def document_id(search: str, prefix: str) -> int | None:
+    """With the prefix "PR", the texts "PR-0012", "pr 12" and "12" all mean document 12."""
+    match = re.fullmatch(rf"(?:{prefix}[-\s]*)?0*(\d{{1,9}})", search, re.IGNORECASE)
+    return int(match[1]) if match else None
 
 
 def fetch_page(

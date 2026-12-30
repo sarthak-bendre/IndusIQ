@@ -17,7 +17,6 @@ class RequisitionStatus(StrEnum):
     SUBMITTED = "submitted"
     APPROVED = "approved"
     REJECTED = "rejected"
-    # From Phase 6 on.
     PARTLY_ORDERED = "partly_ordered"
     ORDERED = "ordered"
 
@@ -105,6 +104,7 @@ class ItemOut(BaseModel):
     material_name: str
     unit: Unit
     quantity: Quantity
+    remaining_quantity: Quantity = Field(description="Not on any order yet, not even on a draft")
     estimated_unit_price: Money | None
     value: Money | None
     preferred_supplier_id: int | None
@@ -144,7 +144,7 @@ class RequisitionOut(RequisitionSummary):
         description="Every step of every time it was submitted, newest first"
     )
     steps_if_submitted: list[str] = Field(description="For a draft: the roles that would have to approve")
-    actions: list[Literal["edit", "decide", "revise"]] = Field(description="What this person may do now")
+    actions: list[Literal["edit", "decide", "revise", "order"]] = Field(description="What this person may do now")
     blocked_reason: str | None = Field(
         description="Why this person may not decide, although it is their role's turn"
     )

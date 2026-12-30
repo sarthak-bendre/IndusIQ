@@ -102,7 +102,7 @@ def reject_requisition(
 
 @router.post("/{requisition_id}/revise")
 def revise_requisition(user: RequisitionWriter, session: SessionDep, requisition_id: int) -> RequisitionOut:
-    """Turn a rejected requisition back into a draft."""
+    """Turn a rejected or approved requisition back into a draft, for example because prices rose."""
     return requisitions.revise(session, user, requisition_id)
 
 

@@ -2,7 +2,7 @@
 
 from sqlalchemy.orm import Session
 
-from app.core.errors import AppError
+from app.core.errors import AppError, invalid_field
 from app.core.permissions import SEES_SUPPLIER_PRICE
 from app.models import Material, Supplier, SupplierMaterial
 from app.repositories import master_data
@@ -52,6 +52,16 @@ def list_suppliers(
 
 def get_supplier(session: Session, supplier_id: int) -> SupplierOut:
     return SupplierOut.model_validate(records.find(session, SUPPLIER, supplier_id))
+
+
+def find_active(session: Session, supplier_id: int, field: str) -> Supplier:
+    """field is where the page shows a problem."""
+    supplier = session.get(Supplier, supplier_id)
+    if supplier is None:
+        raise invalid_field(field, "Choose a supplier from the list.")
+    if not supplier.is_active:
+        raise invalid_field(field, f"{supplier.name} is deactivated. Choose another supplier.")
+    return supplier
 
 
 def create_supplier(session: Session, actor_id: int | None, data: SupplierCreate) -> SupplierOut:

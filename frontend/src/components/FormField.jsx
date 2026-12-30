@@ -25,7 +25,8 @@ export default function FormField({ label, hint, error, type = 'text', options, 
         {label}
       </label>
       {options ? (
-        <select {...shared}>
+        // Drawn again when the choices arrive, because a value cannot be selected before its choice exists.
+        <select key={options.length} {...shared}>
           {options.map(({ value, label: text }) => (
             <option key={value} value={value}>
               {text}

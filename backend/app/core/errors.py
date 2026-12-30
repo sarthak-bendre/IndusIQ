@@ -51,6 +51,13 @@ class AppError(Exception):
         self.headers = headers
 
 
+def invalid_field(field: str, message: str) -> AppError:
+    """The page shows the message beside this field."""
+    return AppError(
+        "validation_error", message, status_code=HTTPStatus.UNPROCESSABLE_ENTITY, fields={field: message}
+    )
+
+
 class RequestIdMiddleware:
     """Give each request an ID, so an error on screen can be found in the log."""
 
@@ -111,7 +118,7 @@ def handle_validation_error(request: Request, error: RequestValidationError) -> 
     for detail in details:
         # loc starts with where the value came from, such as "body" or "query".
         name = ".".join(str(part) for part in detail["loc"][1:]) or str(detail["loc"][0])
-        fields.setdefault(name, detail["msg"])
+        fields.setdefault(name, detail["msg"].removeprefix("Value error, "))
     return error_response(request, 422, "validation_error", "Some fields are not valid.", fields)
 
 

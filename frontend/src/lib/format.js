@@ -42,9 +42,15 @@ export function formatDateTime(value) {
 
 const day = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' });
 
-/** A calendar day such as "2027-01-20", which is the same day everywhere. */
+/** A calendar day such as "2027-01-20", which is the same day everywhere. Or the day of a moment. */
 export function formatDate(date) {
-  return day.format(new Date(`${date}T00:00`));
+  return day.format(new Date(date.length === 10 ? `${date}T00:00` : date));
+}
+
+/** The local calendar day, as a date field needs it: "2026-12-30". */
+export function today() {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 }
 
 export function formatDays(count) {

@@ -6,6 +6,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { useAuth } from '../../auth/authContext.js';
 import Button from '../../components/Button.jsx';
 import ErrorMessage from '../../components/ErrorMessage.jsx';
+import FormButtons from '../../components/FormButtons.jsx';
 import FormField from '../../components/FormField.jsx';
 import { formatDays, formatMoney, oneUnit } from '../../lib/format.js';
 import { useAdd, useList, useRecord, useReplace } from '../../lib/records.js';
@@ -122,17 +123,12 @@ function RequisitionForm({ title, confirm, defaultValues, firstMaterial, save, c
       >
         Add another material
       </Button>
-      <div className="mt-8 max-w-prose space-y-5">
-        <ErrorMessage>{errors.root?.message}</ErrorMessage>
-        <div className="flex flex-wrap gap-3">
-          <Button type="submit" disabled={isSubmitting}>
-            {confirm}
-          </Button>
-          <Button look="secondary" onClick={() => navigate(cancelTo)}>
-            Cancel
-          </Button>
-        </div>
-      </div>
+      <FormButtons
+        error={errors.root}
+        confirm={confirm}
+        isBusy={isSubmitting}
+        onCancel={() => navigate(cancelTo)}
+      />
     </form>
   );
 }

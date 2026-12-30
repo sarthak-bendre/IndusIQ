@@ -7,6 +7,7 @@ import AccountPage from './features/account/AccountPage.jsx';
 import AdminLayout, { AdminStart } from './features/admin/AdminLayout.jsx';
 import AuditLogPage from './features/admin/AuditLogPage.jsx';
 import RolesPage from './features/admin/RolesPage.jsx';
+import SettingsPage from './features/admin/SettingsPage.jsx';
 import UsersPage from './features/admin/UsersPage.jsx';
 import ApprovalRulesPage from './features/admin/ApprovalRulesPage.jsx';
 import MovementsPage from './features/inventory/MovementsPage.jsx';
@@ -18,7 +19,14 @@ import MaterialsPage from './features/masterdata/MaterialsPage.jsx';
 import SupplierPage from './features/masterdata/SupplierPage.jsx';
 import SuppliersPage from './features/masterdata/SuppliersPage.jsx';
 import WarehousesPage from './features/masterdata/WarehousesPage.jsx';
-import { CAN_APPROVE, CAN_VIEW_REQUISITIONS } from './features/procurement/access.js';
+import DeliveriesPage from './features/orders/DeliveriesPage.jsx';
+import DeliveryPage from './features/orders/DeliveryPage.jsx';
+import { EditOrderPage, NewOrderPage } from './features/orders/OrderFormPages.jsx';
+import OrderPage from './features/orders/OrderPage.jsx';
+import OrdersPage from './features/orders/OrdersPage.jsx';
+import PrintOrderPage from './features/orders/PrintOrderPage.jsx';
+import ReceivePage from './features/orders/ReceivePage.jsx';
+import { CAN_APPROVE, CAN_VIEW_ORDERS, CAN_VIEW_REQUISITIONS } from './features/procurement/access.js';
 import ProcurementLayout, { ProcurementStart } from './features/procurement/ProcurementLayout.jsx';
 import {
   EditRequisitionPage,
@@ -33,6 +41,9 @@ export default function App() {
   return (
     <Routes>
       <Route path="login" element={<LoginPage />} />
+      <Route element={<ProtectedRoute anyOf={['supplier.view_prices']} />}>
+        <Route path="procurement/orders/:orderId/print" element={<PrintOrderPage />} />
+      </Route>
       <Route element={<AppLayout />}>
         {/* Open without a login, because it explains why logging in may not work. */}
         <Route path="status" element={<SystemStatusPage />} />
@@ -47,11 +58,24 @@ export default function App() {
               <Route path="movements" element={<MovementsPage />} />
             </Route>
           </Route>
-          <Route element={<ProtectedRoute anyOf={CAN_VIEW_REQUISITIONS} />}>
+          <Route element={<ProtectedRoute anyOf={CAN_VIEW_ORDERS} />}>
             <Route path="procurement" element={<ProcurementLayout />}>
               <Route index element={<ProcurementStart />} />
-              <Route path="requisitions" element={<RequisitionsPage />} />
-              <Route path="requisitions/:requisitionId" element={<RequisitionPage />} />
+              <Route path="orders" element={<OrdersPage />} />
+              <Route path="orders/:orderId" element={<OrderPage />} />
+              <Route path="deliveries" element={<DeliveriesPage />} />
+              <Route path="deliveries/:deliveryId" element={<DeliveryPage />} />
+              <Route element={<ProtectedRoute anyOf={['purchase_order.manage']} />}>
+                <Route path="orders/new" element={<NewOrderPage />} />
+                <Route path="orders/:orderId/edit" element={<EditOrderPage />} />
+              </Route>
+              <Route element={<ProtectedRoute anyOf={['stock.move']} />}>
+                <Route path="orders/:orderId/receive" element={<ReceivePage />} />
+              </Route>
+              <Route element={<ProtectedRoute anyOf={CAN_VIEW_REQUISITIONS} />}>
+                <Route path="requisitions" element={<RequisitionsPage />} />
+                <Route path="requisitions/:requisitionId" element={<RequisitionPage />} />
+              </Route>
               <Route element={<ProtectedRoute anyOf={['requisition.create']} />}>
                 <Route path="requisitions/new" element={<NewRequisitionPage />} />
                 <Route path="requisitions/:requisitionId/edit" element={<EditRequisitionPage />} />
@@ -76,6 +100,7 @@ export default function App() {
               <Route path="users" element={<UsersPage />} />
               <Route path="roles" element={<RolesPage />} />
               <Route path="approval-rules" element={<ApprovalRulesPage />} />
+              <Route path="settings" element={<SettingsPage />} />
             </Route>
             <Route element={<ProtectedRoute anyOf={['audit.view']} />}>
               <Route path="audit" element={<AuditLogPage />} />

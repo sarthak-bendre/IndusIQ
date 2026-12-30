@@ -29,6 +29,10 @@
     background: var(--color-floor);
     color: var(--color-ink);
     font-variant-numeric: tabular-nums;
+
+    @media print {
+      background: white;
+    }
   }
 
   :focus-visible {

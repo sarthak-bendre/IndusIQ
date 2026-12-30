@@ -10,6 +10,15 @@ test('names stock actions', () => {
   expect(describeEntry(entry)).toBe('Moved stock BRG-6205 from WH-FAST to WH-PROD');
 });
 
+test('names what happened to orders and deliveries', () => {
+  const say = (entity_type, action, entity_name) => describeEntry({ entity_type, action, entity_name });
+  expect(say('purchase_order', 'created', 'PO-0008')).toBe('Added purchase order PO-0008');
+  expect(say('purchase_order', 'sent', 'PO-0008')).toBe('Marked order PO-0008 as sent');
+  expect(say('purchase_order', 'cancelled', 'PO-0008')).toBe('Cancelled purchase order PO-0008');
+  expect(say('goods_receipt', 'inspected', 'GR-0031 for PO-0008')).toBe('Inspected delivery GR-0031 for PO-0008');
+  expect(say('settings', 'updated', null)).toBe('Changed the settings');
+});
+
 test('still shows actions that later phases add', () => {
   expect(describeEntry({ entity_type: 'goods_receipt', action: 'signed_off', entity_id: '9', entity_name: null })).toBe(
     'signed off goods receipt 9',

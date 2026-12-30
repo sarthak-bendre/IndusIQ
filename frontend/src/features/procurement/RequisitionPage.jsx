@@ -7,12 +7,14 @@ import DetailList from '../../components/DetailList.jsx';
 import ErrorMessage from '../../components/ErrorMessage.jsx';
 import Table from '../../components/Table.jsx';
 import { formatDate, formatDateTime, formatMoney, formatQuantity, oneUnit } from '../../lib/format.js';
-import { useAdd, useRecord } from '../../lib/records.js';
+import { useAdd, useList, useRecord } from '../../lib/records.js';
+import MaterialName from '../masterdata/MaterialName.jsx';
+import { OrderStatus } from '../orders/OrderStatus.jsx';
 import { CAN_SEE_VALUE } from './access.js';
 import Approvals from './Approvals.jsx';
-import { ApproveDialog, RejectDialog, SubmitDialog } from './dialogs.jsx';
+import { ApproveDialog, RejectDialog, ReviseDialog, SubmitDialog } from './dialogs.jsx';
 import Quotations from './Quotations.jsx';
-import RequisitionStatus from './RequisitionStatus.jsx';
+import RequisitionStatus, { isApproved } from './RequisitionStatus.jsx';
 
 export default function RequisitionPage() {
   const { requisitionId } = useParams();
@@ -53,31 +55,27 @@ export default function RequisitionPage() {
         <h2 className="wide-heading mb-4 text-2xl">Materials</h2>
         <Table
           label="Materials"
-          columns={seesValue ? [...COLUMNS, ...PRICES] : COLUMNS}
+          columns={[...COLUMNS, ...(isApproved(requisition) ? [REMAINING] : []), ...(seesValue ? PRICES : [])]}
           rows={requisition.items}
           rowKey={(item) => item.req_item_id}
         />
       </section>
+      <Orders requisitionId={requisition.requisition_id} />
       <Quotations requisition={requisition} path={path} seesValue={seesValue} />
     </div>
   );
 }
 
 const COLUMNS = [
-  {
-    header: 'Material',
-    render: (item) => (
-      <>
-        <Link to={`/materials/${item.material_id}`} className="text-link">
-          {item.material_code}
-        </Link>
-        <p className="mt-0.5">{item.material_name}</p>
-      </>
-    ),
-  },
+  { header: 'Material', render: (item) => <MaterialName item={item} /> },
   { header: 'Supplier', render: (item) => item.preferred_supplier_name ?? 'Not chosen' },
   { header: 'Quantity', isNumber: true, render: (item) => formatQuantity(item.quantity, item.unit) },
 ];
+const REMAINING = {
+  header: 'Still to order',
+  isNumber: true,
+  render: (item) => formatQuantity(item.remaining_quantity, item.unit),
+};
 const PRICES = [
   {
     header: 'Estimated price',
@@ -86,6 +84,31 @@ const PRICES = [
       price === null ? 'Missing' : `${formatMoney(price)} per ${oneUnit(unit)}`,
   },
   { header: 'Value', isNumber: true, render: ({ value }) => value !== null && formatMoney(value) },
+];
+
+function Orders({ requisitionId }) {
+  const { data } = useList('/procurement/purchase-orders', { requisition_id: requisitionId, page_size: 100 });
+  if (!data?.total) return null;
+  return (
+    <section>
+      <h2 className="wide-heading mb-4 text-2xl">Orders</h2>
+      <Table label="Orders" columns={ORDER_COLUMNS} rows={data.items} rowKey={(order) => order.po_id} />
+    </section>
+  );
+}
+
+const ORDER_COLUMNS = [
+  {
+    header: 'Order',
+    render: (order) => (
+      <Link to={`/procurement/orders/${order.po_id}`} className="text-link">
+        {order.number}
+      </Link>
+    ),
+  },
+  { header: 'Supplier', render: (order) => order.supplier_name },
+  { header: 'Expected', className: 'whitespace-nowrap', render: (order) => formatDate(order.expected_date) },
+  { header: 'Status', render: (order) => <OrderStatus order={order} /> },
 ];
 
 function Actions({ requisition, path }) {
@@ -116,11 +139,23 @@ function Actions({ requisition, path }) {
             </Button>
           </>
         )}
-        {may('revise') && (
-          <Button disabled={revise.isPending} onClick={() => revise.mutate()}>
-            Revise
+        {may('order') && (
+          <Button
+            onClick={() => navigate(`/procurement/orders/new?requisition=${requisition.requisition_id}`)}
+          >
+            Create order
           </Button>
         )}
+        {may('revise') &&
+          (requisition.status === 'rejected' ? (
+            <Button disabled={revise.isPending} onClick={() => revise.mutate()}>
+              Revise
+            </Button>
+          ) : (
+            <Button look="secondary" onClick={() => open(ReviseDialog)}>
+              Revise
+            </Button>
+          ))}
       </div>
       {requisition.blocked_reason && <p className="text-ink-soft">{requisition.blocked_reason}</p>}
       <ErrorMessage>{revise.error?.message}</ErrorMessage>
