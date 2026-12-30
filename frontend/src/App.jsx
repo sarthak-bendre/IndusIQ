@@ -34,6 +34,17 @@ import {
 } from './features/procurement/RequisitionFormPages.jsx';
 import RequisitionPage from './features/procurement/RequisitionPage.jsx';
 import RequisitionsPage, { ApprovalsPage } from './features/procurement/RequisitionsPage.jsx';
+import { CAN_VIEW_PRODUCTION } from './features/production/access.js';
+import { EditBomPage, NewBomPage } from './features/production/BomFormPages.jsx';
+import BomPage from './features/production/BomPage.jsx';
+import IssuePage from './features/production/IssuePage.jsx';
+import { EditPlanPage, NewPlanPage } from './features/production/PlanFormPages.jsx';
+import PlanPage from './features/production/PlanPage.jsx';
+import PlansPage from './features/production/PlansPage.jsx';
+import ProductionLayout, { ProductionStart } from './features/production/ProductionLayout.jsx';
+import ProductPage from './features/production/ProductPage.jsx';
+import ProductsPage from './features/production/ProductsPage.jsx';
+import ShortagesPage from './features/production/ShortagesPage.jsx';
 import SystemStatusPage from './features/system/SystemStatusPage.jsx';
 import AppLayout from './layouts/AppLayout.jsx';
 
@@ -56,6 +67,28 @@ export default function App() {
             <Route path="inventory" element={<StockLayout />}>
               <Route index element={<StockPage />} />
               <Route path="movements" element={<MovementsPage />} />
+            </Route>
+          </Route>
+          <Route element={<ProtectedRoute anyOf={CAN_VIEW_PRODUCTION} />}>
+            <Route path="production" element={<ProductionLayout />}>
+              <Route index element={<ProductionStart />} />
+              <Route path="plans" element={<PlansPage />} />
+              <Route path="plans/:planId" element={<PlanPage />} />
+              <Route path="products" element={<ProductsPage />} />
+              <Route path="products/:productId" element={<ProductPage />} />
+              <Route path="products/:productId/boms/:bomId" element={<BomPage />} />
+              <Route element={<ProtectedRoute anyOf={['shortage.view']} />}>
+                <Route path="shortages" element={<ShortagesPage />} />
+              </Route>
+              <Route element={<ProtectedRoute anyOf={['production.manage']} />}>
+                <Route path="plans/new" element={<NewPlanPage />} />
+                <Route path="plans/:planId/edit" element={<EditPlanPage />} />
+                <Route path="products/:productId/boms/new" element={<NewBomPage />} />
+                <Route path="products/:productId/boms/:bomId/edit" element={<EditBomPage />} />
+              </Route>
+              <Route element={<ProtectedRoute anyOf={['stock.move']} />}>
+                <Route path="plans/:planId/issue" element={<IssuePage />} />
+              </Route>
             </Route>
           </Route>
           <Route element={<ProtectedRoute anyOf={CAN_VIEW_ORDERS} />}>

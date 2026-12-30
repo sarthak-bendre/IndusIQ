@@ -1,6 +1,6 @@
 """Requests and responses for stock."""
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Literal
@@ -97,6 +97,14 @@ class BalanceOut(BaseModel):
     quantity_available: Quantity
 
 
+class ReservationOut(BaseModel):
+    plan_id: int
+    plan_number: str
+    start_date: date
+    warehouse_code: str
+    quantity: Quantity
+
+
 class MaterialStock(BaseModel):
     """One material in every warehouse that has held it."""
 
@@ -104,6 +112,7 @@ class MaterialStock(BaseModel):
     quantity_available: Quantity
     is_below_safety_stock: bool
     warehouses: list[BalanceOut]
+    reservations: list[ReservationOut] = Field(description="Which production plans hold some of it")
 
 
 class MovementFilter(BaseModel):

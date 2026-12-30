@@ -9,19 +9,24 @@ from sqlalchemy.exc import DatabaseError
 
 from app.models import (
     Material,
+    ProductionPlan,
     PurchaseOrder,
     Requisition,
     Supplier,
     SupplierMaterial,
     SupplierQuotation,
 )
-from app.repositories.inventory import find_mismatches
+from app.repositories.inventory import find_mismatches, find_wrong_reservations
+from app.schemas.common import PageRequest
 from app.services import suppliers
+from app.services.shortages import list_shortages
 from scripts.seed_demo import (
     COUNTS,
     ISSUES,
     MATERIALS,
     ORDERS,
+    PLANS,
+    PRODUCTS,
     QUOTATIONS,
     REQUISITIONS,
     SUPPLIERS,
@@ -333,10 +338,14 @@ def test_the_sample_data_is_complete_and_can_be_run_twice(db):
             "requisitions": len(REQUISITIONS),
             "orders": len(ORDERS),
             "deliveries": sum(1 for order in ORDERS.values() if order.arrived),
+            "products": len(PRODUCTS),
+            "BOM versions": sum(len(versions) for *_, versions in PRODUCTS),
+            "production plans": len(PLANS),
             "company name": 1,
         }
         assert set(seed(session).values()) == {0}
         assert find_mismatches(session) == []
+        assert find_wrong_reservations(session) == []
         stages = session.execute(
             select(Requisition.status, Requisition.total_value)
             .where(Requisition.justification.in_([reason for _, reason, *_ in REQUISITIONS]))
@@ -367,6 +376,17 @@ def test_the_sample_data_is_complete_and_can_be_run_twice(db):
             ("partially_received", False),
             ("draft", False),
         ]
+        plans = session.execute(
+            select(ProductionPlan.note, ProductionPlan.status).where(ProductionPlan.note.is_not(None))
+        )
+        assert dict(tuple(row) for row in plans) == {
+            note: "confirmed" if stage == "reserved" else stage.replace(" ", "_") for *_, note, stage in PLANS
+        }
+        bearings = {
+            shortage.material_code: (shortage.shortage, shortage.shortage_with_safety_stock)
+            for shortage in list_shortages(session, PageRequest(page=1, page_size=100)).items
+        }
+        assert bearings["BRG-6205"] == (80, 110), "the example of the project"
         assert session.scalar(select(func.count(SupplierQuotation.quotation_id))) >= sum(
             map(len, QUOTATIONS.values())
         )

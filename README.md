@@ -7,10 +7,11 @@ become purchase requests, and inspected deliveries update stock.
 **Stack:** React, FastAPI, Oracle AI Database 26ai Free, Docker.
 
 **Status:** Phases 0 (setup), 1 (app skeleton), 2 (login and roles), 3 (master data), 4 (stock), 5
-(requisitions and approvals) and 6 (purchase orders and deliveries) of the 0 to 12 roadmap are
-complete. People can sign in and, depending on their role, manage users, materials, warehouses and
-suppliers, receive, issue, transfer and count stock, raise and approve requisitions, order what was
-approved, and inspect what arrives. Products, production plans and shortages come next.
+(requisitions and approvals), 6 (purchase orders and deliveries) and 7 (production plans and shortages)
+of the 0 to 12 roadmap are complete. People can sign in and, depending on their role, manage users,
+materials, warehouses and suppliers, receive, issue, transfer and count stock, plan production and see
+what is short for it, raise and approve requisitions, order what was approved, and inspect what
+arrives. The dashboard and supplier performance come next.
 
 ## Set up on Windows
 
@@ -65,7 +66,7 @@ Run these from the project folder.
 | Apply new migrations | `backend\.venv\Scripts\python -m alembic -c backend\alembic.ini upgrade head` |
 | Add an administrator from the terminal | `backend\.venv\Scripts\python backend\scripts\create_admin.py` |
 | Add the sample factory (invented data) | `backend\.venv\Scripts\python backend\scripts\seed_demo.py` |
-| Check that stock movements add up | `backend\.venv\Scripts\python backend\scripts\check_stock.py` |
+| Check that stock movements and reservations add up | `backend\.venv\Scripts\python backend\scripts\check_stock.py` |
 | Run all backend tests | `backend\.venv\Scripts\python -m pytest backend` |
 | Run backend tests that need no database | `backend\.venv\Scripts\python -m pytest backend -m "not integration"` |
 | Run frontend tests | `npm --prefix frontend test` |
@@ -81,6 +82,6 @@ Run these from the project folder.
 | `backend/scripts/` | Database setup and checks, creating an administrator, and sample data |
 | `backend/tests/` | `unit` needs nothing running; `integration` needs Oracle |
 | `database/startup/` | Script the Oracle container runs when it starts |
-| `docs/phases/` | One guide per phase: [0, setup](docs/phases/phase-00-setup.md), [1, app skeleton](docs/phases/phase-01-app-skeleton.md), [2, login and roles](docs/phases/phase-02-login-and-roles.md), [3, master data](docs/phases/phase-03-master-data.md), [4, stock](docs/phases/phase-04-stock.md), [5, requisitions and approvals](docs/phases/phase-05-requisitions.md) and [6, purchase orders and deliveries](docs/phases/phase-06-orders-and-deliveries.md) |
+| `docs/phases/` | One guide per phase: [0, setup](docs/phases/phase-00-setup.md), [1, app skeleton](docs/phases/phase-01-app-skeleton.md), [2, login and roles](docs/phases/phase-02-login-and-roles.md), [3, master data](docs/phases/phase-03-master-data.md), [4, stock](docs/phases/phase-04-stock.md), [5, requisitions and approvals](docs/phases/phase-05-requisitions.md), [6, purchase orders and deliveries](docs/phases/phase-06-orders-and-deliveries.md) and [7, production plans and shortages](docs/phases/phase-07-production.md) |
 | `frontend/src/` | React app, with one folder per business feature |
 | `scripts/` | Checks for the development PC |

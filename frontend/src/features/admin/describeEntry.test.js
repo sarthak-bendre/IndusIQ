@@ -19,6 +19,16 @@ test('names what happened to orders and deliveries', () => {
   expect(say('settings', 'updated', null)).toBe('Changed the settings');
 });
 
+test('names what happened to BOMs and production plans', () => {
+  const say = (entity_type, action, entity_name) => describeEntry({ entity_type, action, entity_name });
+  expect(say('bom', 'retired', 'KRS-MB-50 version 1')).toBe('Retired BOM KRS-MB-50 version 1');
+  expect(say('product', 'created', 'KRS-MB-50')).toBe('Added product KRS-MB-50');
+  expect(say('production_plan', 'confirmed', 'PP-0007')).toBe('Confirmed production plan PP-0007');
+  expect(say('production_plan', 'reserved', 'PP-0007')).toBe('Reserved stock for PP-0007');
+  expect(say('production_plan', 'released', 'PP-0007')).toBe('Released the stock of PP-0007');
+  expect(say('production_plan', 'issued', 'PP-0007')).toBe('Issued materials for PP-0007');
+});
+
 test('still shows actions that later phases add', () => {
   expect(describeEntry({ entity_type: 'goods_receipt', action: 'signed_off', entity_id: '9', entity_name: null })).toBe(
     'signed off goods receipt 9',

@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError
 from app.core.permissions import SEES_STANDARD_COST
 from app.models import Material
-from app.repositories import inventory, master_data, requisitions
+from app.repositories import boms, inventory, master_data, requisitions
 from app.schemas.auth import CurrentUser
 from app.schemas.common import Page, PageRequest, to_page
 from app.schemas.master_data import MaterialCreate, MaterialOut, MaterialUpdate, Unit
@@ -76,6 +76,7 @@ def update_material(session: Session, user: CurrentUser, material_id: int, data:
         master_data.has_suppliers(session, material_id)
         or inventory.has_balance(session, material_id)
         or requisitions.uses_material(session, material_id)
+        or boms.uses_material(session, material_id)
     ):
         message = f"This material is already in use, counted in {material.unit}. Add a new material instead."
         raise AppError("unit_in_use", message, fields={"unit": message})

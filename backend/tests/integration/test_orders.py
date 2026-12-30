@@ -10,7 +10,7 @@ from app.models import PurchaseOrder
 from app.repositories import goods_receipts as receipt_repository
 from app.repositories import purchase_orders as order_repository
 from app.repositories.inventory import find_mismatches
-from tests.integration.conftest import error_of, together, unique
+from tests.integration.conftest import error_of, fields_of, ok, refusal, together, unique
 
 pytestmark = pytest.mark.integration
 
@@ -19,31 +19,6 @@ ORDERS = "/api/procurement/purchase-orders"
 RECEIPTS = "/api/procurement/receipts"
 NEXT_WEEK = str(date.today() + timedelta(days=7))
 TODAY = str(date.today())
-
-
-@pytest.fixture
-def officer(as_role):
-    return as_role("Procurement Officer")
-
-
-@pytest.fixture
-def planner(as_role):
-    return as_role("Production Planner")
-
-
-@pytest.fixture
-def manager(as_role):
-    return as_role("Procurement Manager")
-
-
-@pytest.fixture
-def finance(as_role):
-    return as_role("Finance Manager")
-
-
-@pytest.fixture
-def store(as_role):
-    return as_role("Store/Warehouse Executive")
 
 
 @pytest.fixture(scope="module")
@@ -61,34 +36,10 @@ def warehouse_id(shared, admin):
 
 
 @pytest.fixture
-def new_supplier(officer):
-    def create(**details):
-        data = {"name": f"{unique('Shivneri')} Seals", **details}
-        return ok(officer.post("/api/suppliers", json=data))["supplier_id"]
-
-    return create
-
-
-@pytest.fixture
 def supplier_id(shared, new_supplier):
     if "supplier_id" not in shared:
         shared["supplier_id"] = new_supplier()
     return shared["supplier_id"]
-
-
-@pytest.fixture
-def approve(officer, manager, finance):
-    """Submit a draft requisition and approve every step."""
-
-    def run(requisition):
-        path = f"{REQUISITIONS}/{requisition['requisition_id']}"
-        current = ok(officer.post(f"{path}/submit", json={"version": requisition["version"]}))
-        for browser in (manager, finance):
-            if current["waiting_for"]:
-                current = ok(browser.post(f"{path}/approve", json={"version": current["version"]}))
-        return current
-
-    return run
 
 
 @pytest.fixture
@@ -197,20 +148,6 @@ def set_over_receipt(admin):
 
     yield change
     change("0")
-
-
-def ok(response):
-    assert response.status_code in (200, 201), response.text
-    return response.json()
-
-
-def refusal(response):
-    return response.status_code, error_of(response)["code"]
-
-
-def fields_of(response):
-    assert response.status_code == 422, response.text
-    return error_of(response)["fields"]
 
 
 def send(browser, order):

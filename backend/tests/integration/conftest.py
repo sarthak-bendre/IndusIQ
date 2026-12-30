@@ -28,6 +28,20 @@ def error_of(response):
     return response.json()["error"]
 
 
+def ok(response):
+    assert response.status_code in (200, 201), response.text
+    return response.json()
+
+
+def refusal(response):
+    return response.status_code, error_of(response)["code"]
+
+
+def fields_of(response):
+    assert response.status_code == 422, response.text
+    return error_of(response)["fields"]
+
+
 def together(*calls):
     """Run the calls at the same time and return their responses."""
     with ThreadPoolExecutor(len(calls)) as pool:
@@ -148,6 +162,31 @@ def admin(as_role):
 
 
 @pytest.fixture
+def planner(as_role):
+    return as_role("Production Planner")
+
+
+@pytest.fixture
+def officer(as_role):
+    return as_role("Procurement Officer")
+
+
+@pytest.fixture
+def manager(as_role):
+    return as_role("Procurement Manager")
+
+
+@pytest.fixture
+def finance(as_role):
+    return as_role("Finance Manager")
+
+
+@pytest.fixture
+def store(as_role):
+    return as_role("Store/Warehouse Executive")
+
+
+@pytest.fixture
 def new_material(admin):
     def create(**changes):
         data = {
@@ -163,3 +202,50 @@ def new_material(admin):
         return response.json()
 
     return create
+
+
+@pytest.fixture
+def new_warehouse(admin):
+    def create():
+        data = {"warehouse_code": unique("WH"), "warehouse_name": "Test"}
+        return ok(admin.post("/api/warehouses", json=data))["warehouse_id"]
+
+    return create
+
+
+@pytest.fixture
+def new_supplier(officer):
+    def create(**details):
+        data = {"name": f"{unique('Shivneri')} Seals", **details}
+        return ok(officer.post("/api/suppliers", json=data))["supplier_id"]
+
+    return create
+
+
+@pytest.fixture
+def act(store):
+    """Send one stock action: act("issues", material, warehouse_id=1, quantity="5")"""
+
+    def send(action, material_id, key=None, browser=store, **data):
+        return browser.post(
+            f"/api/inventory/{action}",
+            json={"material_id": material_id, "reason": "Test", **data},
+            headers={"Idempotency-Key": key or uuid4().hex},
+        )
+
+    return send
+
+
+@pytest.fixture
+def approve(officer, manager, finance):
+    """Submit a draft requisition and approve every step."""
+
+    def run(requisition):
+        path = f"/api/procurement/requisitions/{requisition['requisition_id']}"
+        current = ok(officer.post(f"{path}/submit", json={"version": requisition["version"]}))
+        for browser in (manager, finance):
+            if current["waiting_for"]:
+                current = ok(browser.post(f"{path}/approve", json={"version": current["version"]}))
+        return current
+
+    return run

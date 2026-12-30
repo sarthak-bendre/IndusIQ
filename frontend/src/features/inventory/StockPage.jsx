@@ -39,7 +39,16 @@ const COLUMNS = [
   {
     header: 'In stock',
     isNumber: true,
-    render: (balance) => formatQuantity(balance.quantity_on_hand, balance.unit),
+    render: (balance) => (
+      <>
+        <p>{formatQuantity(balance.quantity_on_hand, balance.unit)}</p>
+        {Number(balance.quantity_reserved) > 0 && (
+          <p className="text-sm text-ink-soft">
+            {formatQuantity(balance.quantity_reserved, balance.unit)} reserved
+          </p>
+        )}
+      </>
+    ),
   },
 ];
 const ACTIONS = {

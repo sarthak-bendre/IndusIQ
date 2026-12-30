@@ -17,34 +17,6 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
-def store(as_role):
-    return as_role("Store/Warehouse Executive")
-
-
-@pytest.fixture
-def new_warehouse(admin):
-    def create():
-        response = admin.post("/api/warehouses", json={"warehouse_code": unique("WH"), "warehouse_name": "Test"})
-        return response.json()["warehouse_id"]
-
-    return create
-
-
-@pytest.fixture
-def act(store):
-    """Send one stock action: act("issues", material, warehouse_id=1, quantity="5")"""
-
-    def send(action, material_id, key=None, browser=store, **data):
-        return browser.post(
-            f"/api/inventory/{action}",
-            json={"material_id": material_id, "reason": "Test", **data},
-            headers={"Idempotency-Key": key or uuid4().hex},
-        )
-
-    return send
-
-
-@pytest.fixture
 def stocked(new_material, new_warehouse, act):
     """A material with stock in one warehouse. Returns both IDs."""
 

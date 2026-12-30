@@ -1,9 +1,11 @@
 from collections.abc import Collection
+from decimal import Decimal
 
 from sqlalchemy import func, select, union_all
 from sqlalchemy.orm import Session, contains_eager, joinedload
 
-from app.models import Inventory, Material, StockMovement, Warehouse
+from app.db.types import QUANTITY
+from app.models import Inventory, Material, StockMovement, StockReservation, Warehouse
 from app.repositories.records import contains_text, fetch_page
 from app.schemas.common import PageRequest
 from app.schemas.inventory import MovementFilter
@@ -28,6 +30,25 @@ def lock_balance(session: Session, material_id: int, warehouse_id: int) -> Inven
         .with_for_update()
         .execution_options(populate_existing=True)
     ).one()
+
+
+def lock_balances_of_material(session: Session, material_id: int) -> list[Inventory]:
+    """One by one in the order of the warehouses, like every other stock action."""
+    query = select(Inventory.warehouse_id).where(Inventory.material_id == material_id)
+    return [
+        lock_balance(session, material_id, warehouse_id)
+        for warehouse_id in session.scalars(query.order_by(Inventory.warehouse_id)).all()
+    ]
+
+
+def on_hand(session: Session, material_ids: Collection[int]) -> dict[int, Decimal]:
+    """The total in all warehouses, by material. One that never had stock is missing."""
+    query = (
+        select(Inventory.material_id, func.sum(Inventory.quantity_on_hand, type_=QUANTITY))
+        .where(Inventory.material_id.in_(material_ids))
+        .group_by(Inventory.material_id)
+    )
+    return {material_id: quantity for material_id, quantity in session.execute(query)}
 
 
 def has_balance(session: Session, material_id: int) -> bool:
@@ -100,9 +121,18 @@ def search_movements(
 def find_mismatches(session: Session) -> list[tuple[int, int]]:
     """Material and warehouse IDs whose movements do not add up to the balance. Always empty, or
     something changed stock without going through services/inventory.py."""
+    return _differences(session, Inventory.quantity_on_hand, StockMovement)
+
+
+def find_wrong_reservations(session: Session) -> list[tuple[int, int]]:
+    """The same, for what is reserved and the plans that hold it."""
+    return _differences(session, Inventory.quantity_reserved, StockReservation)
+
+
+def _differences(session: Session, total, parts) -> list[tuple[int, int]]:
     lines = union_all(
-        select(Inventory.material_id, Inventory.warehouse_id, Inventory.quantity_on_hand.label("quantity")),
-        select(StockMovement.material_id, StockMovement.warehouse_id, -StockMovement.quantity),
+        select(Inventory.material_id, Inventory.warehouse_id, total.label("quantity")),
+        select(parts.material_id, parts.warehouse_id, -parts.quantity),
     ).subquery()
     query = (
         select(lines.c.material_id, lines.c.warehouse_id)

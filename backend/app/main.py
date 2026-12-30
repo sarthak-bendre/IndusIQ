@@ -15,10 +15,13 @@ from app.api import (
     approval_rules,
     audit,
     auth,
+    boms,
     goods_receipts,
     health,
     inventory,
     materials,
+    production_plans,
+    products,
     purchase_orders,
     requisitions,
     roles,
@@ -43,7 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="IndusIQ API",
-        version="0.6.0",
+        version="0.7.0",
         lifespan=lifespan,
         responses={"default": {"model": ErrorResponse, "description": "Any error"}},
     )
@@ -58,6 +61,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         requisitions,
         purchase_orders,
         goods_receipts,
+        products,
+        boms,
+        production_plans,
         materials,
         warehouses,
         suppliers,

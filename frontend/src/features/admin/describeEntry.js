@@ -10,6 +10,9 @@ const SENTENCES = {
   'purchase_order sent': ({ entity_name: name }) => `Marked order ${name} as sent`,
   'goods_receipt received': ({ entity_name: name }) => `Recorded delivery ${name}`,
   'goods_receipt inspected': ({ entity_name: name }) => `Inspected delivery ${name}`,
+  'production_plan reserved': ({ entity_name: name }) => `Reserved stock for ${name}`,
+  'production_plan released': ({ entity_name: name }) => `Released the stock of ${name}`,
+  'production_plan issued': ({ entity_name: name }) => `Issued materials for ${name}`,
   'permission denied': ({ entity_id: code }) => `Refused: needs ${code}`,
 };
 const VERBS = {
@@ -28,9 +31,13 @@ const VERBS = {
   removed: 'Removed',
   cancelled: 'Cancelled',
   closed: 'Closed',
+  confirmed: 'Confirmed',
+  started: 'Started',
+  completed: 'Completed',
+  retired: 'Retired',
 };
 
-const words = (name) => name.replaceAll('_', ' ');
+const words = (name) => (name === 'bom' ? 'BOM' : name.replaceAll('_', ' '));
 
 /** Say what an audit entry records, in words. */
 export function describeEntry(entry) {

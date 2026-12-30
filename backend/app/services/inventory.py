@@ -4,17 +4,16 @@ Every change is one transaction: lock the balances, check the rule, update the b
 movement and the audit entry, commit. If any step fails, none of it happened.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from decimal import Decimal
 from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError, invalid_field
-from app.models import Inventory, Material, StockMovement, Warehouse
-from app.repositories import inventory
+from app.models import Inventory, Material, ProductionPlan, StockMovement, StockReservation, Warehouse
+from app.repositories import inventory, production_plans
 from app.repositories.records import lock as lock_row
-from app.schemas.auth import CurrentUser
 from app.schemas.common import Page, PageRequest, plain_number, to_page
 from app.schemas.inventory import (
     AdjustmentCreate,
@@ -25,6 +24,7 @@ from app.schemas.inventory import (
     MovementOut,
     MovementType,
     ReceiptCreate,
+    ReservationOut,
     StockAction,
     StockChange,
     TransferCreate,
@@ -55,6 +55,16 @@ def get_material_stock(session: Session, material_id: int) -> MaterialStock:
         quantity_available=sum((balance.quantity_available for balance in balances), Decimal(0)),
         is_below_safety_stock=on_hand < material.safety_stock,
         warehouses=[_balance_out(balance) for balance in balances],
+        reservations=[
+            ReservationOut(
+                plan_id=reservation.plan_id,
+                plan_number=reservation.plan.number,
+                start_date=reservation.plan.start_date,
+                warehouse_code=reservation.warehouse.warehouse_code,
+                quantity=reservation.quantity,
+            )
+            for reservation in production_plans.reservations_of_material(session, material_id)
+        ],
     )
 
 
@@ -125,6 +135,12 @@ def adjust(session: Session, user_id: int, request_key: str, data: AdjustmentCre
         if on_hand == data.counted_quantity:
             message = "This is already the recorded stock, so there is nothing to correct."
             raise AppError("no_difference", message, fields={"counted_quantity": message})
+        if data.counted_quantity < balance.quantity_reserved:
+            message = (
+                f"{_reserved(balance)} for production plans, more than you counted."
+                " Ask the planner to release some first."
+            )
+            raise AppError("reserved_stock", message, fields={"counted_quantity": message})
         change = data.counted_quantity - on_hand
         movement = _move(session, user_id, balance, MovementType.ADJUSTMENT, change, data)
         return _finish(session, user_id, "adjusted", data, [movement])
@@ -152,6 +168,84 @@ def add_delivered(
         _move(
             session, user_id, balance, MovementType.RECEIPT, quantity, data, reference_type="goods_receipt"
         )
+
+
+# Stock for production plans. services/production_plans.py calls these with the plan locked, and commits.
+
+
+def reserve(session: Session, plan: ProductionPlan, missing: Mapping[int, Decimal]) -> list[str]:
+    """Hold as much of each material as there is, at most what is missing. Returns what was held.
+
+    The warehouse with the most comes first, so that a material comes from as few as possible.
+    """
+    held = []
+    for material_id, wanted in sorted(missing.items()):
+        balances = inventory.lock_balances_of_material(session, material_id)
+        for balance in sorted(balances, key=lambda balance: -balance.quantity_available):
+            quantity = min(wanted, balance.quantity_available)
+            if quantity <= 0:
+                break
+            balance.quantity_reserved += quantity
+            wanted -= quantity
+            _hold(plan, balance, quantity)
+            held.append(_amount_in(balance, quantity))
+    return held
+
+
+def release(session: Session, plan: ProductionPlan) -> list[str]:
+    """Give back everything the plan holds. Returns what that was."""
+    released = []
+    for reservation in _in_lock_order(plan.reservations):
+        balance = inventory.lock_balance(session, reservation.material_id, reservation.warehouse_id)
+        balance.quantity_reserved -= reservation.quantity
+        released.append(_amount_in(balance, reservation.quantity))
+    plan.reservations.clear()
+    return released
+
+
+def issue_reserved(
+    session: Session, user_id: int, plan: ProductionPlan, quantities: Mapping[tuple[int, int], Decimal]
+) -> list[str]:
+    """Hand over stock the plan holds, by material and warehouse ID. Returns what was handed over."""
+    issued = []
+    for reservation in _in_lock_order(plan.reservations):
+        quantity = quantities.get((reservation.material_id, reservation.warehouse_id))
+        if quantity is None:
+            continue
+        balance = inventory.lock_balance(session, reservation.material_id, reservation.warehouse_id)
+        balance.quantity_reserved -= quantity
+        if quantity == reservation.quantity:
+            plan.reservations.remove(reservation)
+        else:
+            reservation.quantity -= quantity
+        data = StockAction(
+            material_id=reservation.material_id, reason=f"Issued for {plan.number}", reference=plan.number
+        )
+        _move(
+            session, user_id, balance, MovementType.ISSUE, -quantity, data, reference_type="production_plan"
+        )
+        issued.append(_amount_in(balance, quantity))
+    return issued
+
+
+def _in_lock_order(reservations: Iterable[StockReservation]) -> list[StockReservation]:
+    return sorted(reservations, key=lambda each: (each.material_id, each.warehouse_id))
+
+
+def _hold(plan: ProductionPlan, balance: Inventory, quantity: Decimal) -> None:
+    for reservation in plan.reservations:
+        if (reservation.material_id, reservation.warehouse_id) == (balance.material_id, balance.warehouse_id):
+            reservation.quantity += quantity
+            return
+    plan.reservations.append(
+        StockReservation(material_id=balance.material_id, warehouse_id=balance.warehouse_id, quantity=quantity)
+    )
+
+
+def _amount_in(balance: Inventory, quantity: Decimal) -> str:
+    material = balance.material
+    amount = f"{plain_number(quantity)} {material.unit}"
+    return f"{material.material_code} {amount} in {balance.warehouse.warehouse_code}"
 
 
 # The five steps
@@ -207,6 +301,8 @@ def _move(
     if balance.quantity_available + change < 0:
         available = f"{plain_number(balance.quantity_available)} {balance.material.unit}"
         message = f"Only {available} available in {balance.warehouse.warehouse_code}."
+        if balance.quantity_reserved:
+            message += f" {_reserved(balance)} for production plans."
         raise AppError("not_enough_stock", message, fields={"quantity": message})
     balance.quantity_on_hand += change
     movement = StockMovement(
@@ -224,6 +320,11 @@ def _move(
     session.add(movement)
     session.flush()
     return movement
+
+
+def _reserved(balance: Inventory) -> str:
+    verb = "is" if balance.quantity_reserved == 1 else "are"
+    return f"{plain_number(balance.quantity_reserved)} {balance.material.unit} {verb} reserved"
 
 
 def _finish(

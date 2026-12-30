@@ -53,6 +53,13 @@ export function today() {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 }
 
+/** The day before: "2027-01-01" gives "2026-12-31". */
+export function dayBefore(day) {
+  const date = new Date(day); // Midnight in UTC, whatever the local time zone is.
+  date.setUTCDate(date.getUTCDate() - 1);
+  return date.toISOString().slice(0, 10);
+}
+
 export function formatDays(count) {
   return `${count} ${count === 1 ? 'day' : 'days'}`;
 }

@@ -35,7 +35,7 @@ class Inventory(Base):
     material_id: Mapped[int] = mapped_column(ForeignKey("materials.material_id"))
     warehouse_id: Mapped[int] = mapped_column(ForeignKey("warehouses.warehouse_id"), index=True)
     quantity_on_hand: Mapped[Decimal] = mapped_column(QUANTITY, default=Decimal(0))
-    # Held for production plans, from Phase 7 on.
+    # Held for production plans. STOCK_RESERVATIONS says for which ones.
     quantity_reserved: Mapped[Decimal] = mapped_column(QUANTITY, default=Decimal(0))
 
     material: Mapped[Material] = relationship()

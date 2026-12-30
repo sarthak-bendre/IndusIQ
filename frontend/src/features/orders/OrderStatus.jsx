@@ -23,9 +23,3 @@ export function DeliveryStatus({ delivery }) {
   const { label, tone } = DELIVERY_STATUSES[delivery.status];
   return <StatusBadge tone={tone}>{label}</StatusBadge>;
 }
-
-/** Choices for a status filter. */
-export const statusOptions = (statuses) => [
-  { value: '', label: 'All' },
-  ...Object.entries(statuses).map(([value, { label }]) => ({ value, label })),
-];

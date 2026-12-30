@@ -1,9 +1,7 @@
 import ConfirmDialog from '../../components/ConfirmDialog.jsx';
-import FormDialog from '../../components/FormDialog.jsx';
-import FormField from '../../components/FormField.jsx';
+import ReasonDialog from '../../components/ReasonDialog.jsx';
 import { formatQuantity } from '../../lib/format.js';
 import { useAdd } from '../../lib/records.js';
-import { optionalReasonSchema, reasonSchema } from './schemas.js';
 
 export function SendDialog({ order, path, onClose }) {
   const send = useAdd(`${path}/send`);
@@ -28,7 +26,7 @@ export function CancelDialog({ order, path, onClose }) {
   const cancel = useAdd(`${path}/cancel`);
   const isDraft = order.status === 'draft';
   return (
-    <EndDialog
+    <ReasonDialog
       title={`Cancel ${order.number}?`}
       confirm="Cancel order"
       change={cancel}
@@ -37,7 +35,7 @@ export function CancelDialog({ order, path, onClose }) {
     >
       {!isDraft && <p>Tell {order.supplier_name} yourself. IndusIQ does not.</p>}
       <p>What was on it can be ordered again.</p>
-    </EndDialog>
+    </ReasonDialog>
   );
 }
 
@@ -45,7 +43,7 @@ export function CloseDialog({ order, path, onClose }) {
   const close = useAdd(`${path}/close`);
   const due = order.items.filter((item) => Number(item.due_quantity) > 0);
   return (
-    <EndDialog
+    <ReasonDialog
       title={`Close ${order.number}?`}
       confirm="Close order"
       change={close}
@@ -66,27 +64,6 @@ export function CloseDialog({ order, path, onClose }) {
           </ul>
         </>
       )}
-    </EndDialog>
-  );
-}
-
-function EndDialog({ title, confirm, change, isOptional, onClose, children }) {
-  return (
-    <FormDialog
-      title={title}
-      confirm={confirm}
-      dismiss="Go back"
-      schema={isOptional ? optionalReasonSchema : reasonSchema}
-      defaultValues={{ reason: '' }}
-      save={change.mutateAsync}
-      onClose={onClose}
-    >
-      {(field) => (
-        <>
-          {children}
-          <FormField label={isOptional ? 'Reason, if there is one' : 'Reason'} rows={2} {...field('reason')} />
-        </>
-      )}
-    </FormDialog>
+    </ReasonDialog>
   );
 }

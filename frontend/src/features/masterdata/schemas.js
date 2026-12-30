@@ -14,7 +14,7 @@ export const UNITS = [
   { value: 'l', label: 'Litres (l)' },
 ];
 
-const code = required(40, 'Enter a code')
+export const code = required(40, 'Enter a code')
   .toUpperCase()
   .regex(/^[A-Z0-9][A-Z0-9._/-]*$/, 'Use letters, digits, and - . _ / only');
 

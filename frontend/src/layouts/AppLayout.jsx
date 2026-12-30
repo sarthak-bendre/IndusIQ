@@ -1,13 +1,16 @@
 import { useMutation } from '@tanstack/react-query';
-import { NavLink, Outlet } from 'react-router';
+import { useEffect } from 'react';
+import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router';
 
 import { useAuth } from '../auth/authContext.js';
 import ErrorMessage from '../components/ErrorMessage.jsx';
 import { CAN_VIEW_MATERIALS, CAN_VIEW_SUPPLIERS } from '../features/masterdata/access.js';
 import { CAN_VIEW_ORDERS } from '../features/procurement/access.js';
+import { CAN_VIEW_PRODUCTION } from '../features/production/access.js';
 
 const LINKS = [
   { to: '/inventory', label: 'Stock', permissions: ['stock.view'] },
+  { to: '/production', label: 'Production', permissions: CAN_VIEW_PRODUCTION },
   { to: '/procurement', label: 'Procurement', permissions: CAN_VIEW_ORDERS },
   { to: '/materials', label: 'Materials', permissions: CAN_VIEW_MATERIALS },
   { to: '/warehouses', label: 'Warehouses', permissions: CAN_VIEW_MATERIALS },
@@ -26,6 +29,14 @@ function linkClass({ isActive }) {
 export default function AppLayout() {
   const { user, can, logOut } = useAuth();
   const signOut = useMutation({ mutationFn: logOut });
+  const { pathname } = useLocation();
+  const isBackOrForward = useNavigationType() === 'POP';
+
+  // Saving a long form happens at its end. The next page must still open at its start. With Back and
+  // Forward, the browser itself returns to where the person was.
+  useEffect(() => {
+    if (!isBackOrForward) window.scrollTo(0, 0);
+  }, [pathname, isBackOrForward]);
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[15rem_1fr]">

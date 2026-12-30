@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { optional, orEmpty, positiveMoney, positiveQuantity, quantity, required } from '../../lib/formRules.js';
+import { optional, orEmpty, positiveMoney, positiveQuantity, quantity } from '../../lib/formRules.js';
 
 const id = (message) => z.string().min(1, message).transform(Number);
 const day = z.string().min(1, 'Choose a date');
@@ -41,6 +41,3 @@ export const inspectionSchema = z.object({
       }),
   ),
 });
-
-export const reasonSchema = z.object({ reason: required(500, 'Say why, so that others understand it later') });
-export const optionalReasonSchema = z.object({ reason: optional(500) });

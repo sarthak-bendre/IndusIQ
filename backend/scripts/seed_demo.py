@@ -1,4 +1,4 @@
-"""Add made-up master data, stock, requisitions and orders for a pump manufacturer.
+"""Add made-up master data, stock, orders and production plans for a pump manufacturer.
 
 Every name here is invented.
 
@@ -22,12 +22,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # Makes "app" impo
 from app.core.config import Settings
 from app.core.errors import AppError, first_line
 from app.db.session import create_db_engine
-from app.models import Approval, Material, PurchaseOrder, Requisition, Role, Supplier, User, Warehouse
+from app.models import (
+    Approval,
+    Material,
+    ProductionPlan,
+    PurchaseOrder,
+    Requisition,
+    Role,
+    Supplier,
+    User,
+    Warehouse,
+)
 from app.repositories.inventory import has_balance
 from app.repositories.requisitions import DOCUMENT_TYPE
 from app.repositories.users import get_with_permissions
 from app.schemas.app_settings import AppSettings
 from app.schemas.auth import CurrentUser
+from app.schemas.common import PageRequest
 from app.schemas.inventory import AdjustmentCreate, IssueCreate, ReceiptCreate, TransferCreate
 from app.schemas.master_data import MaterialCreate, SupplierCreate, SupplierMaterialCreate, WarehouseCreate
 from app.schemas.orders import (
@@ -39,6 +50,17 @@ from app.schemas.orders import (
     OrderItemInput,
     OrderOut,
     ReceivedItem,
+)
+from app.schemas.production import (
+    BomCreate,
+    BomItemInput,
+    CancelRequest,
+    IssuedItem,
+    PlanInput,
+    PlanIssue,
+    PlanOut,
+    ProductCreate,
+    SeenRevision,
 )
 from app.schemas.requisitions import (
     ApproveRequest,
@@ -53,9 +75,12 @@ from app.schemas.requisitions import (
 from app.schemas.users import UserCreate
 from app.services import (
     app_settings,
+    boms,
     goods_receipts,
     inventory,
     materials,
+    production_plans,
+    products,
     purchase_orders,
     requisitions,
     suppliers,
@@ -410,6 +435,224 @@ ORDERS = {
     "Hydraulic oil for the test bench": SampleOrder("WH-MAIN", 5, 1, 0, arrived=("60",)),
     "Steel sheet for the base frames": SampleOrder("WH-YARD", None, 6),
 }
+# The pumps are named after rivers in Maharashtra.
+# code, name, and for each BOM version: from which day (in days from now), what changed, and the lines.
+# A line is: material code, quantity for one pump, percent wasted. The last version of the booster pump
+# stays a draft.
+PACKED = [("LUB-GRS-EP2", "0.05", "0"), ("PNT-ENM-BLU", "0.15", "5"), ("PCK-CRT-01", "1", "0")]
+M10 = [("FST-M10-40", "8", "2"), ("FST-WSH-M10", "8", "2")]
+M12 = [("FST-M12-50", "8", "2"), ("FST-NUT-M12", "8", "2")]
+KRISHNA_50 = [
+    ("BRG-6205", "2", "0"),
+    ("CST-CAS-50", "1", "0"),
+    ("CST-IMP-160", "1", "0"),
+    ("SEA-MEC-25", "1", "0"),
+    ("SHF-SS-25", "1", "0"),
+    ("SHF-KEY-08", "1", "0"),
+    ("ELE-MOT-1.5", "1", "0"),
+    *M10,
+    *PACKED,
+]
+TANSA_80 = [
+    ("CST-CAS-80", "1", "0"),
+    ("CST-IMP-160", "2", "0"),
+    ("SEA-MEC-25", "1", "0"),
+    ("SHF-SS-25", "1", "0"),
+    ("SEA-ORG-80", "2", "3"),
+    *M12,
+    *PACKED,
+]
+PRODUCTS = [
+    (
+        "KRS-MB-50",
+        "Krishna monoblock pump, 50 mm",
+        [
+            (-200, None, [*KRISHNA_50, ("SEA-ORG-50", "1", "0")]),
+            (-40, "Two O-rings instead of one", [*KRISHNA_50, ("SEA-ORG-50", "2", "3")]),
+        ],
+    ),
+    (
+        "GDV-MB-80",
+        "Godavari monoblock pump, 80 mm",
+        [
+            (
+                -200,
+                None,
+                [
+                    ("BRG-6305", "2", "0"),
+                    ("CST-CAS-80", "1", "0"),
+                    ("CST-IMP-200", "1", "0"),
+                    ("SEA-MEC-32", "1", "0"),
+                    ("SHF-SS-32", "1", "0"),
+                    ("ELE-MOT-3.7", "1", "0"),
+                    *M12,
+                    *PACKED,
+                ],
+            )
+        ],
+    ),
+    (
+        "BHM-ES-50",
+        "Bhima end suction pump, 50 mm",
+        [
+            (
+                -200,
+                None,
+                [
+                    ("BRG-6206", "2", "0"),
+                    ("CST-CAS-50", "1", "0"),
+                    ("CST-IMP-200", "1", "0"),
+                    ("CST-BRK-01", "1", "0"),
+                    ("SEA-MEC-32", "1", "0"),
+                    ("SHF-SS-32", "1", "0"),
+                    ("SHF-CPL-01", "1", "0"),
+                    *M10,
+                    *PACKED,
+                ],
+            )
+        ],
+    ),
+    (
+        "KYN-SP-50",
+        "Koyna self-priming pump, 50 mm",
+        [
+            (
+                -200,
+                None,
+                [
+                    ("BRG-6206", "2", "0"),
+                    ("CST-CAS-50", "1", "0"),
+                    ("CST-IMP-200", "1", "0"),
+                    ("SEA-OIL-35", "2", "0"),
+                    ("SEA-GSK-01", "1", "5"),
+                    ("SHF-SS-32", "1", "0"),
+                    *M10,
+                    *PACKED,
+                ],
+            )
+        ],
+    ),
+    (
+        "NIR-OW-25",
+        "Nira openwell pump, 25 mm",
+        [
+            (
+                -200,
+                None,
+                [
+                    ("BRG-51105", "1", "0"),
+                    ("CST-CVR-01", "1", "0"),
+                    ("SHF-SS-25", "1", "0"),
+                    ("SHF-SLV-25", "1", "0"),
+                    ("SEA-ORG-50", "2", "0"),
+                    ("ELE-CBL-2.5", "4.5", "2"),
+                    *M10,
+                ],
+            )
+        ],
+    ),
+    (
+        "PWN-DW-50",
+        "Pawana dewatering pump, 50 mm",
+        [
+            (
+                -200,
+                None,
+                [
+                    ("BRG-NU206", "1", "0"),
+                    ("BRG-6206", "1", "0"),
+                    ("CST-CAS-50", "1", "0"),
+                    ("CST-CVR-01", "1", "0"),
+                    ("SEA-MEC-32", "1", "0"),
+                    ("SHF-SS-32", "1", "0"),
+                    ("ELE-MOT-3.7", "1", "0"),
+                    ("ELE-STR-01", "1", "0"),
+                    *M12,
+                ],
+            )
+        ],
+    ),
+    (
+        "TNS-BB-80",
+        "Tansa booster pump, 80 mm",
+        [
+            (-200, None, [("BRG-6206", "2", "0"), *TANSA_80]),
+            (30, "Heavy duty bearings", [("BRG-6305", "2", "0"), *TANSA_80]),
+        ],
+    ),
+    (
+        "SVT-GR-32",
+        "Savitri gear pump, 32 mm",
+        [
+            (
+                -200,
+                None,
+                [
+                    ("BRG-NU206", "2", "0"),
+                    ("BAR-SS-32", "1.8", "6"),
+                    ("SHF-KEY-08", "2", "0"),
+                    ("SEA-OIL-35", "2", "0"),
+                    ("LUB-OIL-68", "0.5", "0"),
+                    *M10,
+                ],
+            )
+        ],
+    ),
+    (
+        "VST-VT-80",
+        "Vashishti vertical turbine pump, 80 mm",
+        [
+            (
+                -200,
+                None,
+                [
+                    ("BRG-51105", "1", "0"),
+                    ("BRG-6305", "1", "0"),
+                    ("CST-CAS-80", "1", "0"),
+                    ("CST-IMP-200", "2", "0"),
+                    ("SHF-SS-32", "2", "0"),
+                    ("SHF-SLV-25", "2", "0"),
+                    ("ELE-MOT-3.7", "1", "0"),
+                    ("FST-STD-M12", "8", "0"),
+                    ("FST-NUT-M12", "16", "2"),
+                ],
+            )
+        ],
+    ),
+    (
+        "MLA-BF-50",
+        "Mula base frame pump set, 50 mm",
+        [
+            (
+                -200,
+                None,
+                [
+                    ("BRG-6206", "2", "0"),
+                    ("CST-CAS-50", "1", "0"),
+                    ("CST-IMP-160", "1", "0"),
+                    ("SHT-MS-5", "12.5", "8"),
+                    ("BAR-MS-40", "3.2", "5"),
+                    ("ELE-MOT-1.5", "1", "0"),
+                    ("ELE-TRM-01", "1", "0"),
+                    ("PNT-PRM-RED", "0.3", "5"),
+                    *M12,
+                ],
+            )
+        ],
+    ),
+]
+# One plan at each stage: product, quantity, start and end in days from now, note, stage. The first is
+# the example of the project: 100 pumps need 200 bearings, and with 120 in stock 80 are short.
+PLANS = [
+    ("KRS-MB-50", 100, 21, 35, "Pumps for the dealers in Nashik", "confirmed"),
+    ("TNS-BB-80", 10, 28, 33, "Booster pumps for a housing society in Thane", "confirmed"),
+    ("BHM-ES-50", 5, 6, 10, "Repeat order from Kolhapur", "reserved"),
+    ("KYN-SP-50", 6, -2, 4, "Farm pumps for Satara", "in progress"),
+    ("NIR-OW-25", 10, -12, -5, "Openwell pumps for Baramati", "completed"),
+    ("VST-VT-80", 4, 45, 60, "Turbine pumps for the Ratnagiri tender", "draft"),
+    ("SVT-GR-32", 8, 14, 20, "Gear pumps for Jalgaon", "cancelled"),
+]
+CANCELLATION = "The customer moved the order to next year"
 COMPANY = AppSettings(company_name="Torna Pumps (demo)", company_address="MIDC Chakan, Pune 410501")
 REJECTION = "We still have 12 in stock. Please ask again in March."
 # For the draft. The cheapest bearing has a minimum order above what is needed.
@@ -474,6 +717,8 @@ def seed(session: Session) -> dict[str, int]:
     new_requisitions = _seed_requisitions(session)
     added["requisitions"] = len(new_requisitions)
     added["orders"], added["deliveries"] = _seed_orders(session, new_requisitions)
+    added["products"], added["BOM versions"] = _seed_products(session)
+    added["production plans"] = _seed_plans(session)
     added["company name"] = _seed_company(session)
     return added
 
@@ -539,11 +784,7 @@ def _seed_stock(session: Session) -> int:
 
 def _seed_requisitions(session: Session) -> list[RequisitionOut]:
     """Send each one as far as its stage says. Returns the ones that were added."""
-    material_ids = dict(
-        session.execute(
-            select(Material.material_code, Material.material_id).where(Material.is_active == True)  # noqa: E712
-        ).all()
-    )
+    material_ids = _active_materials(session)
     supplier_ids = dict(
         session.execute(
             select(Supplier.name, Supplier.supplier_id).where(Supplier.is_active == True)  # noqa: E712
@@ -578,6 +819,12 @@ def _seed_requisitions(session: Session) -> list[RequisitionOut]:
             requisition = _decide(session, requisition, stage)
         added.append(requisition)
     return added
+
+
+def _active_materials(session: Session) -> dict[str, int]:
+    """IDs by code."""
+    query = select(Material.material_code, Material.material_id).where(Material.is_active == True)  # noqa: E712
+    return dict(session.execute(query).all())
 
 
 def _add_quotations(session: Session, requisition, supplier_ids: dict[str, int]) -> None:
@@ -690,6 +937,101 @@ def _move_back(session: Session, order: OrderOut, sample: SampleOrder) -> None:
     )
     for decision in session.scalars(decisions):
         decision.decided_at = sent_at - timedelta(days=1)
+    session.commit()
+
+
+def _seed_products(session: Session) -> tuple[int, int]:
+    """Returns how many products and BOM versions were added."""
+    planner = _sample_user(session, PLANNER)
+    material_ids = _active_materials(session)
+    new_products = new_versions = 0
+    for code, name, versions in PRODUCTS:
+        data = ProductCreate(product_code=code, product_name=name)
+        product = _add(session, lambda data=data: products.create_product(session, planner, data))
+        if product is None:
+            continue
+        new_products += 1
+        for days, note, lines in versions:
+            items = [
+                BomItemInput(
+                    material_id=material_ids[material],
+                    quantity_per_unit=Decimal(quantity),
+                    scrap_percent=Decimal(scrap),
+                )
+                for material, quantity, scrap in lines
+                if material in material_ids
+            ]
+            starts = date.today() + timedelta(days=days)
+            data = BomCreate(product_id=product.product_id, effective_from=starts, note=note, items=items)
+            bom = boms.create(session, planner, data)
+            if starts <= date.today():
+                boms.activate(session, planner, bom.bom_id, SeenRevision(revision=bom.revision))
+            new_versions += 1
+    return new_products, new_versions
+
+
+def _seed_plans(session: Session) -> int:
+    """Take each new plan as far as its stage says, or as far as the stock allows."""
+    planner = _sample_user(session, PLANNER)
+    found = products.list_products(session, PageRequest(page=1, page_size=100), "product_code", None, True)
+    product_ids = {product.product_code: product.product_id for product in found.items}
+    added = 0
+    for code, quantity, starts, ends, note, stage in PLANS:
+        is_known = session.scalar(select(ProductionPlan.plan_id).where(ProductionPlan.note == note).limit(1))
+        if is_known or code not in product_ids:
+            continue
+        data = PlanInput(
+            product_id=product_ids[code],
+            planned_quantity=quantity,
+            start_date=date.today() + timedelta(days=max(starts, 0)),
+            due_date=date.today() + timedelta(days=max(ends, 0)),
+            note=note,
+        )
+        plan = production_plans.create(session, planner, data)
+        added += 1
+        if stage == "draft":
+            continue
+        plan = production_plans.confirm(session, planner, plan.plan_id, SeenVersion(version=plan.version))
+        if stage == "cancelled":
+            production_plans.cancel(session, planner, plan.plan_id, CancelRequest(reason=CANCELLATION))
+        elif stage != "confirmed":
+            _produce(session, planner, plan, stage, starts, ends)
+    return added
+
+
+def _produce(
+    session: Session, planner: CurrentUser, plan: PlanOut, stage: str, starts: int, ends: int
+) -> None:
+    number = plan.plan_id
+    try:
+        plan = production_plans.reserve(session, planner, number)
+    except AppError:
+        session.rollback()
+        return  # Nothing of it is in stock.
+    if stage == "reserved" or "start" not in plan.actions:
+        return
+    production_plans.start(session, planner, number)
+    keeper = _sample_user(session, STOREKEEPER)
+    # A plan in progress got its small parts. The castings are still in the yard.
+    items = [
+        IssuedItem(
+            material_id=material.material_id, warehouse_id=held.warehouse_id, quantity=held.quantity
+        )
+        for material in plan.materials
+        for held in material.reservations
+        if stage == "completed" or held.warehouse_code != "WH-YARD"
+    ]
+    production_plans.issue(session, keeper, number, uuid4().hex, PlanIssue(items=items))
+    if stage == "completed":
+        production_plans.complete(session, planner, number)
+    # The services allow no plan that starts in the past, so change the dates afterwards.
+    record = session.get(ProductionPlan, number)
+    record.start_date = date.today() + timedelta(days=starts)
+    record.due_date = date.today() + timedelta(days=ends)
+    record.started_at += timedelta(days=starts)
+    record.created_at = record.confirmed_at = record.started_at - timedelta(days=3)
+    if record.ended_at:
+        record.ended_at += timedelta(days=ends)
     session.commit()
 
 

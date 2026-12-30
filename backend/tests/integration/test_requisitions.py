@@ -6,43 +6,13 @@ from sqlalchemy.exc import DatabaseError
 
 from app.repositories import requisitions as repository
 from app.services import requisitions as service
-from tests.integration.conftest import error_of, together, unique
+from tests.integration.conftest import error_of, ok, refusal, together
 
 pytestmark = pytest.mark.integration
 
 PATH = "/api/procurement/requisitions"
 MANAGER = "Procurement Manager"
 FINANCE = "Finance Manager"
-
-
-@pytest.fixture
-def planner(as_role):
-    return as_role("Production Planner")
-
-
-@pytest.fixture
-def officer(as_role):
-    return as_role("Procurement Officer")
-
-
-@pytest.fixture
-def manager(as_role):
-    return as_role(MANAGER)
-
-
-@pytest.fixture
-def finance(as_role):
-    return as_role(FINANCE)
-
-
-@pytest.fixture
-def new_supplier(officer):
-    def create():
-        response = officer.post("/api/suppliers", json={"name": f"{unique('Shivneri')} Seals"})
-        assert response.status_code == 201, response.text
-        return response.json()["supplier_id"]
-
-    return create
 
 
 @pytest.fixture
@@ -84,11 +54,6 @@ def act(browser, action, requisition, **data):
     return browser.post(path, json={"version": requisition["version"], **data})
 
 
-def ok(response):
-    assert response.status_code in (200, 201), response.text
-    return response.json()
-
-
 def read(browser, requisition):
     return ok(browser.get(f"{PATH}/{requisition['requisition_id']}"))
 
@@ -104,10 +69,6 @@ def edit(browser, requisition, **changes):
         **changes,
     }
     return browser.put(f"{PATH}/{requisition['requisition_id']}", json=data)
-
-
-def refusal(response):
-    return response.status_code, error_of(response)["code"]
 
 
 def steps(requisition):

@@ -183,9 +183,11 @@ export function CountDialog({ balance, onClose }) {
 }
 
 function Available({ balance }) {
+  const reserved = formatQuantity(balance.quantity_reserved, balance.unit);
   return (
     <p>
-      {formatQuantity(balance.quantity_available, balance.unit)} available in {balance.warehouse_code}.
+      {formatQuantity(balance.quantity_available, balance.unit)} available in {balance.warehouse_code}
+      {Number(balance.quantity_reserved) > 0 && `, and ${reserved} reserved for production plans`}.
     </p>
   );
 }

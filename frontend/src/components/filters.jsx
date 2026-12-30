@@ -37,3 +37,9 @@ export function StatusFilter({ value = '', onChange }) {
     />
   );
 }
+
+/** Choices for a filter by status. statuses: { draft: { label: 'Draft' }, ... } */
+export const statusOptions = (statuses) => [
+  { value: '', label: 'All' },
+  ...Object.entries(statuses).map(([value, { label }]) => ({ value, label })),
+];

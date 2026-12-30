@@ -5,6 +5,7 @@ import ErrorMessage from '../../components/ErrorMessage.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
 import { formatQuantity } from '../../lib/format.js';
 import { useRecord } from '../../lib/records.js';
+import { CAN_VIEW_PRODUCTION } from '../production/access.js';
 import StockActions from './StockActions.jsx';
 
 /** On a material's page: the total, and what each warehouse holds. */
@@ -57,8 +58,31 @@ export default function MaterialStock({ material }) {
               ))}
             </ul>
           )}
+          {stock.reservations.length > 0 && (
+            <div className="mt-6 max-w-prose">
+              <h3 className="mb-2 font-semibold">Reserved for production</h3>
+              <ul>
+                {stock.reservations.map((held) => (
+                  <li key={`${held.plan_id} ${held.warehouse_code}`} className="py-1">
+                    <PlanNumber held={held} />: {formatQuantity(held.quantity, material.unit)} in{' '}
+                    {held.warehouse_code}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </>
       )}
     </section>
+  );
+}
+
+function PlanNumber({ held }) {
+  const { can } = useAuth();
+  if (!can(...CAN_VIEW_PRODUCTION)) return held.plan_number;
+  return (
+    <Link to={`/production/plans/${held.plan_id}`} className="text-link">
+      {held.plan_number}
+    </Link>
   );
 }

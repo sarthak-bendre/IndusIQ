@@ -1,12 +1,12 @@
 import { Link } from 'react-router';
 
 import DataTable from '../../components/DataTable.jsx';
-import { SearchBox } from '../../components/filters.jsx';
+import { SearchBox, statusOptions } from '../../components/filters.jsx';
 import FormField from '../../components/FormField.jsx';
 import { formatDate, formatQuantity } from '../../lib/format.js';
 import { useList } from '../../lib/records.js';
 import { useUrlFilters } from '../../lib/useUrlFilters.js';
-import { DELIVERY_STATUSES, DeliveryStatus, statusOptions } from './OrderStatus.jsx';
+import { DELIVERY_STATUSES, DeliveryStatus } from './OrderStatus.jsx';
 
 const COLUMNS = [
   {

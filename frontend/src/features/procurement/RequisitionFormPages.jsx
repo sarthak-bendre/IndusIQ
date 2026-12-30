@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { useAuth } from '../../auth/authContext.js';
 import Button from '../../components/Button.jsx';
@@ -24,17 +24,22 @@ const EMPTY_LINE = {
 
 export function NewRequisitionPage() {
   const add = useAdd(PATH);
-  // A material's page can link here with its code.
+  // A material's page can link here with its code. Shortages come here with everything filled in.
   const [params] = useSearchParams();
+  const { state } = useLocation();
 
   return (
     <RequisitionForm
       title="New requisition"
       confirm="Save draft"
-      defaultValues={{ justification: '', needed_by: '', items: [EMPTY_LINE] }}
+      defaultValues={{
+        justification: state?.justification ?? '',
+        needed_by: state?.needed_by ?? '',
+        items: (state?.items ?? [{}]).map((item) => ({ ...EMPTY_LINE, ...item })),
+      }}
       firstMaterial={params.get('material') ?? ''}
       save={add.mutateAsync}
-      cancelTo={PATH}
+      cancelTo={state?.cancelTo ?? PATH}
     />
   );
 }

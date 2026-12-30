@@ -43,3 +43,13 @@ export const leadTime = z
   .regex(/^\d{1,3}$/, 'Enter whole days, such as 5')
   .transform(Number)
   .refine((days) => days <= 730, 'Enter 730 days or less');
+
+/** For superRefine on a list of lines: each material at most once. */
+export function listedOnce(items, context) {
+  items.forEach(({ material_id: id }, index) => {
+    if (items.findIndex((other) => other.material_id === id) < index) {
+      const message = 'This material is already on the list';
+      context.addIssue({ code: 'custom', path: [index, 'material_id'], message });
+    }
+  });
+}

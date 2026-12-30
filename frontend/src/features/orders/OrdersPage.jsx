@@ -3,14 +3,14 @@ import { Link } from 'react-router';
 import { useAuth } from '../../auth/authContext.js';
 import Can from '../../auth/Can.jsx';
 import DataTable from '../../components/DataTable.jsx';
-import { SearchBox } from '../../components/filters.jsx';
+import { SearchBox, statusOptions } from '../../components/filters.jsx';
 import FormField from '../../components/FormField.jsx';
 import { formatDate, formatMoney } from '../../lib/format.js';
 import { useList } from '../../lib/records.js';
 import { useUrlFilters } from '../../lib/useUrlFilters.js';
 import { CAN_SEE_VALUE } from '../procurement/access.js';
 import MaterialCodes from '../procurement/MaterialCodes.jsx';
-import { ORDER_STATUSES, OrderStatus, statusOptions } from './OrderStatus.jsx';
+import { ORDER_STATUSES, OrderStatus } from './OrderStatus.jsx';
 
 const COLUMNS = [
   {

@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import {
   leadTime,
+  listedOnce,
   optional,
   orEmpty,
   positiveMoney,
@@ -24,14 +25,7 @@ export const requisitionSchema = z.object({
         estimated_unit_price: orEmpty(positiveMoney),
       }),
     )
-    .superRefine((items, context) => {
-      items.forEach(({ material_id: id }, index) => {
-        if (items.findIndex((other) => other.material_id === id) < index) {
-          const message = 'This material is already on the list';
-          context.addIssue({ code: 'custom', path: [index, 'material_id'], message });
-        }
-      });
-    }),
+    .superRefine(listedOnce),
 });
 
 export const quotationSchema = z.object({
