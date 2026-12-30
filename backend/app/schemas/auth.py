@@ -18,6 +18,9 @@ class CurrentUser(BaseModel):
     role_name: str
     permissions: list[str]
 
+    def can(self, *any_of: str) -> bool:
+        return any(code in self.permissions for code in any_of)
+
 
 class TokenResponse(BaseModel):
     access_token: str

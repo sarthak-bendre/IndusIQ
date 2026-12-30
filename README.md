@@ -6,9 +6,9 @@ become purchase requests, and inspected deliveries update stock.
 
 **Stack:** React, FastAPI, Oracle AI Database 26ai Free, Docker.
 
-**Status:** Phases 0 (setup), 1 (app skeleton) and 2 (login and roles) of the 0 to 12 roadmap are
-complete. People can sign in, and administrators can manage users and roles and read the audit log.
-Materials and suppliers come next.
+**Status:** Phases 0 (setup), 1 (app skeleton), 2 (login and roles) and 3 (master data) of the 0 to
+12 roadmap are complete. People can sign in and, depending on their role, manage users, materials,
+warehouses, suppliers and supplier prices. Stock comes next.
 
 ## Set up on Windows
 
@@ -62,6 +62,7 @@ Run these from the project folder.
 | Stop Oracle, keep the data | `docker compose down` |
 | Apply new migrations | `backend\.venv\Scripts\python -m alembic -c backend\alembic.ini upgrade head` |
 | Add an administrator from the terminal | `backend\.venv\Scripts\python backend\scripts\create_admin.py` |
+| Add the sample factory (invented data) | `backend\.venv\Scripts\python backend\scripts\seed_demo.py` |
 | Run all backend tests | `backend\.venv\Scripts\python -m pytest backend` |
 | Run backend tests that need no database | `backend\.venv\Scripts\python -m pytest backend -m "not integration"` |
 | Run frontend tests | `npm --prefix frontend test` |
@@ -74,9 +75,9 @@ Run these from the project folder.
 | --- | --- |
 | `backend/app/` | FastAPI service: `api` calls `services`, which call `repositories` |
 | `backend/migrations/` | Versioned database changes |
-| `backend/scripts/` | Database setup and checks, and creating an administrator |
+| `backend/scripts/` | Database setup and checks, creating an administrator, and sample data |
 | `backend/tests/` | `unit` needs nothing running; `integration` needs Oracle |
 | `database/startup/` | Script the Oracle container runs when it starts |
-| `docs/phases/` | One guide per phase: [0, setup](docs/phases/phase-00-setup.md), [1, app skeleton](docs/phases/phase-01-app-skeleton.md) and [2, login and roles](docs/phases/phase-02-login-and-roles.md) |
+| `docs/phases/` | One guide per phase: [0, setup](docs/phases/phase-00-setup.md), [1, app skeleton](docs/phases/phase-01-app-skeleton.md), [2, login and roles](docs/phases/phase-02-login-and-roles.md) and [3, master data](docs/phases/phase-03-master-data.md) |
 | `frontend/src/` | React app, with one folder per business feature |
 | `scripts/` | Checks for the development PC |

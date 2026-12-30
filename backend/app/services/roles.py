@@ -40,6 +40,7 @@ def set_permissions(session: Session, actor_id: int, role_id: int, codes: Collec
             action="permissions_changed",
             entity_type="role",
             entity_id=role_id,
+            entity_name=role.role_name,
             before={"removed": sorted(before - after)},
             after={"added": sorted(after - before)},
         )

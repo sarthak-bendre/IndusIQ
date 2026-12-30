@@ -1,9 +1,9 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, StringConstraints, model_validator
+from pydantic import BaseModel, StringConstraints
 
-from app.schemas.common import Email, Text120
+from app.schemas.common import Email, Text120, Update
 
 NewPassword = Annotated[str, StringConstraints(min_length=12, max_length=128)]
 UserSort = Literal["name", "-name", "email", "-email", "created_at", "-created_at"]
@@ -16,18 +16,10 @@ class UserCreate(BaseModel):
     password: NewPassword
 
 
-class UserUpdate(BaseModel):
-    """Send only what changes."""
-
+class UserUpdate(Update):
     name: Text120 = None
     email: Email = None
     role_id: int = None
-
-    @model_validator(mode="after")
-    def something_changes(self):
-        if not self.model_fields_set:
-            raise ValueError("Send at least one field to change")
-        return self
 
 
 class PasswordReset(BaseModel):

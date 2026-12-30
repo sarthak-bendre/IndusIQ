@@ -1,26 +1,15 @@
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models import Permission, Role, User
+from app.repositories.records import contains_text, fetch_page
 from app.schemas.common import PageRequest
 
 SORT_COLUMNS = {"name": func.lower(User.name), "email": User.email, "created_at": User.created_at}
 
 
-def add(session: Session, user: User) -> None:
-    session.add(user)
-    session.flush()
-
-
 def get_with_permissions(session: Session, user_id: int) -> User | None:
     return session.get(User, user_id, options=[joinedload(User.role).selectinload(Role.permissions)])
-
-
-def lock(session: Session, user_id: int) -> User | None:
-    """Lock the row until commit, so two changes to one user cannot mix."""
-    return session.scalar(
-        select(User).where(User.user_id == user_id).with_for_update().execution_options(populate_existing=True)
-    )
 
 
 def lock_by_email(session: Session, email: str) -> User | None:
@@ -37,22 +26,12 @@ def search(
 ) -> tuple[list[User], int]:
     query = select(User)
     if text:
-        query = query.where(
-            or_(
-                func.lower(User.name).contains(text.lower(), autoescape=True),
-                User.email.contains(text.lower(), autoescape=True),
-            )
-        )
+        query = query.where(contains_text(text, User.name, User.email))
     if role_id is not None:
         query = query.where(User.role_id == role_id)
     if is_active is not None:
         query = query.where(User.is_active == is_active)
-
-    total = session.scalar(select(func.count()).select_from(query.subquery()))
-    column = SORT_COLUMNS[sort.removeprefix("-")]
-    query = query.order_by(column.desc() if sort.startswith("-") else column, User.user_id)
-    rows = session.scalars(query.options(joinedload(User.role)).offset(page.offset).limit(page.page_size))
-    return list(rows), total
+    return fetch_page(session, query.options(joinedload(User.role)), page, sort, SORT_COLUMNS)
 
 
 def lock_permission(session: Session, code: str) -> None:

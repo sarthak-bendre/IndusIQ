@@ -68,6 +68,7 @@ def refresh(session: Session, settings: Settings, refresh_token: str | None) -> 
             action="session_ended",
             entity_type="user",
             entity_id=stored.user_id,
+            entity_name=stored.user.name,
             after={"reason": "A used refresh token was sent again"},
         )
         session.commit()
@@ -91,7 +92,12 @@ def log_out(session: Session, refresh_token: str | None) -> None:
         return
     refresh_tokens.revoke_session(session, stored.session_id, utc_now())
     audit.record(
-        session, user_id=stored.user_id, action="signed_out", entity_type="user", entity_id=stored.user_id
+        session,
+        user_id=stored.user_id,
+        action="signed_out",
+        entity_type="user",
+        entity_id=stored.user_id,
+        entity_name=stored.user.name,
     )
     session.commit()
 

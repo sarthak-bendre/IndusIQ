@@ -19,6 +19,8 @@ class AuditLog(Base):
     entity_type: Mapped[str] = mapped_column(String(40))
     # Text, because a failed login is recorded against an email address.
     entity_id: Mapped[str | None] = mapped_column(String(254))
+    # The name at the time, so the entry still makes sense after a rename.
+    entity_name: Mapped[str | None] = mapped_column(String(254))
     action: Mapped[str] = mapped_column(String(60))
     before_data: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     after_data: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))

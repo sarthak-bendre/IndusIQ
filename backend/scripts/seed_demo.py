@@ -1,0 +1,299 @@
+"""Add made-up master data for a pump manufacturer. Every company here is invented.
+
+Safe to run again: records that already exist are left as they are.
+"""
+
+import sys
+from decimal import Decimal
+from pathlib import Path
+
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # Makes "app" importable.
+
+from app.core.config import Settings
+from app.core.errors import AppError, first_line
+from app.db.session import create_db_engine
+from app.schemas.master_data import MaterialCreate, SupplierCreate, SupplierMaterialCreate, WarehouseCreate
+from app.services import materials, suppliers, warehouses
+
+# code, name, unit, standard cost, safety stock
+MATERIALS = {
+    "Bearings": [
+        ("BRG-6205", "Ball bearing 6205, 25 mm bore", "pcs", "180", "30"),
+        ("BRG-6206", "Ball bearing 6206, 30 mm bore", "pcs", "235", "30"),
+        ("BRG-6305", "Ball bearing 6305, 25 mm bore, heavy duty", "pcs", "310", "20"),
+        ("BRG-NU206", "Roller bearing NU206", "pcs", "640", "10"),
+        ("BRG-51105", "Thrust bearing 51105", "pcs", "275", "10"),
+    ],
+    "Castings": [
+        ("CST-CAS-50", "Pump casing, cast iron, 50 mm", "pcs", "1450", "10"),
+        ("CST-CAS-80", "Pump casing, cast iron, 80 mm", "pcs", "2280", "8"),
+        ("CST-IMP-160", "Impeller, bronze, 160 mm", "pcs", "980", "15"),
+        ("CST-IMP-200", "Impeller, bronze, 200 mm", "pcs", "1390", "10"),
+        ("CST-BRK-01", "Bearing bracket, cast iron", "pcs", "620", "10"),
+        ("CST-CVR-01", "Casing cover, cast iron", "pcs", "540", "10"),
+    ],
+    "Seals": [
+        ("SEA-MEC-25", "Mechanical seal, 25 mm shaft", "pcs", "2000", "15"),
+        ("SEA-MEC-32", "Mechanical seal, 32 mm shaft", "pcs", "2650", "10"),
+        ("SEA-ORG-50", "O-ring, nitrile, 50 mm", "pcs", "12", "200"),
+        ("SEA-ORG-80", "O-ring, nitrile, 80 mm", "pcs", "18", "150"),
+        ("SEA-GSK-01", "Casing gasket, fibre", "pcs", "45", "100"),
+        ("SEA-OIL-35", "Oil seal, 35 mm", "pcs", "38", "80"),
+    ],
+    "Shafts": [
+        ("SHF-SS-25", "Pump shaft, stainless steel, 25 mm", "pcs", "870", "15"),
+        ("SHF-SS-32", "Pump shaft, stainless steel, 32 mm", "pcs", "1180", "10"),
+        ("SHF-SLV-25", "Shaft sleeve, 25 mm", "pcs", "260", "20"),
+        ("SHF-KEY-08", "Shaft key, 8 x 7 x 40 mm", "pcs", "14", "150"),
+        ("SHF-CPL-01", "Jaw coupling", "set", "720", "10"),
+    ],
+    "Fasteners": [
+        ("FST-M8-30", "Hex bolt M8 x 30, zinc plated", "pcs", "4.5", "1000"),
+        ("FST-M10-40", "Hex bolt M10 x 40, zinc plated", "pcs", "7.25", "1000"),
+        ("FST-M12-50", "Hex bolt M12 x 50, zinc plated", "pcs", "11.5", "800"),
+        ("FST-NUT-M10", "Hex nut M10", "pcs", "2.1", "1500"),
+        ("FST-NUT-M12", "Hex nut M12", "pcs", "3.2", "1200"),
+        ("FST-WSH-M10", "Spring washer M10", "pcs", "0.85", "1500"),
+        ("FST-STD-M12", "Stud M12 x 100", "pcs", "26", "300"),
+    ],
+    "Electrical": [
+        ("ELE-MOT-1.5", "Induction motor, 1.5 kW, 3 phase", "pcs", "7800", "5"),
+        ("ELE-MOT-3.7", "Induction motor, 3.7 kW, 3 phase", "pcs", "12900", "4"),
+        ("ELE-CBL-2.5", "Copper cable, 3 core, 2.5 sq mm", "m", "92", "200"),
+        ("ELE-TRM-01", "Terminal box", "pcs", "165", "25"),
+        ("ELE-STR-01", "Motor starter, direct on line", "pcs", "1650", "8"),
+        ("ELE-GLD-20", "Cable gland, 20 mm", "pcs", "22", "100"),
+    ],
+    "Sheet and bar": [
+        ("SHT-MS-3", "Mild steel sheet, 3 mm", "kg", "68.5", "500"),
+        ("SHT-MS-5", "Mild steel sheet, 5 mm", "kg", "67", "500"),
+        ("SHT-SS-2", "Stainless steel sheet, 2 mm", "kg", "245", "150"),
+        ("BAR-MS-40", "Mild steel round bar, 40 mm", "kg", "72", "300"),
+        ("BAR-SS-32", "Stainless steel round bar, 32 mm", "kg", "268", "150"),
+    ],
+    "Lubricants and paint": [
+        ("LUB-GRS-EP2", "Bearing grease EP2", "kg", "410", "20"),
+        ("LUB-OIL-68", "Hydraulic oil, grade 68", "l", "185", "100"),
+        ("PNT-ENM-BLU", "Enamel paint, blue", "l", "320", "40"),
+        ("PNT-PRM-RED", "Red oxide primer", "l", "210", "40"),
+    ],
+    "Packing": [
+        ("PCK-CRT-01", "Wooden crate, pump size 1", "pcs", "480", "20"),
+        ("PCK-FOM-01", "Foam sheet, 10 mm", "sq m", "55", "100"),
+    ],
+}
+
+WAREHOUSES = [
+    ("WH-MAIN", "Main store", "Chakan plant, ground floor"),
+    ("WH-PROD", "Production line store", "Chakan plant, assembly hall"),
+    ("WH-FAST", "Small parts store", "Chakan plant, first floor"),
+    ("WH-YARD", "Yard and heavy castings", "Bhosari plant, open yard"),
+]
+
+# name, contact, payment terms, offers. "(demo)" shows on screen that the company is not real.
+# An offer is: material code, price, lead time in days, minimum order, pack size.
+SUPPLIERS = [
+    (
+        "Sahyadri Bearings (demo)",
+        "Anita Kale",
+        "30 days from invoice",
+        [
+            ("BRG-6205", "180", 5, 50, 10),
+            ("BRG-6206", "236", 5, 50, 10),
+            ("BRG-6305", "312", 7, 20, 10),
+            ("BRG-NU206", "655", 10, 10, 1),
+            ("BRG-51105", "279", 7, 10, 1),
+        ],
+    ),
+    # Better quality later on, but slow: the slower choice is not always the worse one.
+    (
+        "Konkan Precision Parts (demo)",
+        "Mangesh Sawant",
+        "45 days from invoice",
+        [
+            ("BRG-6205", "196", 14, 20, 5),
+            ("BRG-6206", "249", 14, 20, 5),
+            ("BRG-NU206", "630", 21, 5, 1),
+            ("SHF-SS-25", "890", 21, 10, 1),
+            ("SHF-SS-32", "1195", 21, 10, 1),
+            ("SHF-SLV-25", "265", 14, 20, 5),
+        ],
+    ),
+    # Cheap, and the one that will deliver late in the Phase 6 data.
+    (
+        "Panchganga Traders (demo)",
+        "Sachin Jadhav",
+        "Payment on delivery",
+        [
+            ("BRG-6205", "168", 4, 100, 50),
+            ("SEA-ORG-50", "11", 4, 200, 100),
+            ("SEA-ORG-80", "17", 4, 200, 100),
+            ("FST-M8-30", "4.3", 4, 500, 100),
+            ("FST-M10-40", "7", 4, 500, 100),
+            ("FST-NUT-M10", "2", 4, 1000, 500),
+            ("PCK-FOM-01", "52", 3, 50, 10),
+        ],
+    ),
+    (
+        "Deccan Foundry Works (demo)",
+        "Suresh Patil",
+        "50% advance, balance on delivery",
+        [
+            ("CST-CAS-50", "1450", 18, 10, 1),
+            ("CST-CAS-80", "2295", 18, 10, 1),
+            ("CST-IMP-160", "985", 15, 20, 1),
+            ("CST-IMP-200", "1410", 15, 20, 1),
+            ("CST-BRK-01", "615", 15, 20, 1),
+            ("CST-CVR-01", "540", 15, 20, 1),
+        ],
+    ),
+    (
+        "Godavari Castings (demo)",
+        "Vaishali Deshmukh",
+        "30 days from invoice",
+        [("CST-CAS-50", "1520", 12, 5, 1), ("CST-IMP-160", "1010", 12, 10, 1), ("CST-CVR-01", "560", 10, 10, 1)],
+    ),
+    (
+        "Shivneri Seals (demo)",
+        "Nilesh Kulkarni",
+        "30 days from invoice",
+        [
+            ("SEA-MEC-25", "2000", 10, 5, 1),
+            ("SEA-MEC-32", "2650", 10, 5, 1),
+            ("SEA-ORG-50", "12.5", 6, 100, 50),
+            ("SEA-ORG-80", "18.5", 6, 100, 50),
+            ("SEA-GSK-01", "44", 6, 50, 10),
+            ("SEA-OIL-35", "39", 6, 50, 10),
+        ],
+    ),
+    (
+        "Rajgad Fasteners (demo)",
+        "Prakash Bhosale",
+        "15 days from invoice",
+        [
+            ("FST-M8-30", "4.5", 3, 200, 100),
+            ("FST-M10-40", "7.25", 3, 200, 100),
+            ("FST-M12-50", "11.5", 3, 200, 100),
+            ("FST-NUT-M10", "2.1", 3, 500, 100),
+            ("FST-NUT-M12", "3.2", 3, 500, 100),
+            ("FST-WSH-M10", "0.85", 3, 500, 100),
+            ("FST-STD-M12", "26", 6, 100, 50),
+            ("SHF-KEY-08", "14", 6, 50, 50),
+        ],
+    ),
+    (
+        "Vidyut Electricals (demo)",
+        "Sanjay Gaikwad",
+        "30 days from invoice",
+        [
+            ("ELE-MOT-1.5", "7850", 14, 2, 1),
+            ("ELE-MOT-3.7", "12990", 14, 2, 1),
+            ("ELE-CBL-2.5", "91.5", 5, 100, 100),
+            ("ELE-TRM-01", "165", 7, 10, 5),
+            ("ELE-STR-01", "1640", 7, 5, 1),
+            ("ELE-GLD-20", "22", 5, 50, 50),
+        ],
+    ),
+    (
+        "Maratha Steel Centre (demo)",
+        "Vijay Shinde",
+        "7 days from invoice",
+        [
+            ("SHT-MS-3", "68.5", 4, 250, 50),
+            ("SHT-MS-5", "67.2", 4, 250, 50),
+            ("SHT-SS-2", "248", 6, 100, 25),
+            ("BAR-MS-40", "71.75", 4, 200, 50),
+            ("BAR-SS-32", "270", 6, 100, 25),
+            ("SHF-CPL-01", "725", 9, 5, 1),
+        ],
+    ),
+    (
+        "Indrayani Industrial Supplies (demo)",
+        "Snehal Joshi",
+        "30 days from invoice",
+        [
+            ("LUB-GRS-EP2", "415", 5, 10, 5),
+            ("LUB-OIL-68", "183", 5, 20, 20),
+            ("PNT-ENM-BLU", "318", 5, 20, 4),
+            ("PNT-PRM-RED", "212", 5, 20, 4),
+            ("PCK-CRT-01", "475", 8, 10, 1),
+            ("PCK-FOM-01", "55", 5, 20, 10),
+        ],
+    ),
+]
+
+
+def seed(session: Session) -> dict[str, int]:
+    """Return how many records of each kind were added."""
+    added = {"materials": 0, "warehouses": 0, "suppliers": 0, "supplier materials": 0}
+    material_ids = {}
+
+    for category, rows in MATERIALS.items():
+        for code, name, unit, cost, safety in rows:
+            data = MaterialCreate(
+                material_code=code,
+                material_name=name,
+                category=category,
+                unit=unit,
+                standard_cost=Decimal(cost),
+                safety_stock=Decimal(safety),
+            )
+            if material := _add(session, lambda data=data: materials.create_material(session, None, data)):
+                material_ids[code] = material.material_id
+                added["materials"] += 1
+
+    for code, name, location in WAREHOUSES:
+        data = WarehouseCreate(warehouse_code=code, warehouse_name=name, location=location)
+        if _add(session, lambda data=data: warehouses.create_warehouse(session, None, data)):
+            added["warehouses"] += 1
+
+    for name, contact, terms, offers in SUPPLIERS:
+        email = contact.lower().replace(" ", ".") + "@example.com"
+        data = SupplierCreate(name=name, contact_person=contact, email=email, payment_terms=terms)
+        supplier = _add(session, lambda data=data: suppliers.create_supplier(session, None, data))
+        if supplier is None:
+            continue
+        added["suppliers"] += 1
+        for code, price, lead_time, minimum, pack in offers:
+            if code not in material_ids:
+                continue  # The material was already there, so leave it to the people who manage it.
+            offer = SupplierMaterialCreate(
+                material_id=material_ids[code],
+                unit_price=Decimal(price),
+                lead_time_days=lead_time,
+                min_order_quantity=Decimal(minimum),
+                pack_size=Decimal(pack),
+            )
+            suppliers.add_material(session, None, supplier.supplier_id, offer)
+            added["supplier materials"] += 1
+    return added
+
+
+def _add(session: Session, create):
+    """Return None if the record already exists."""
+    try:
+        return create()
+    except AppError as error:
+        session.rollback()
+        if error.code in ("code_taken", "name_taken"):
+            return None
+        raise
+
+
+def main() -> int:
+    try:
+        with Session(create_db_engine(Settings()), expire_on_commit=False) as session:
+            added = seed(session)
+    except SQLAlchemyError as error:
+        print(f"Database error: {first_line(error)}", file=sys.stderr)
+        return 1
+    for kind, count in added.items():
+        print(f"{kind}: {count} added")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

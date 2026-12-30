@@ -1,5 +1,6 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
+import { useChange } from '../../lib/useChange.js';
 import * as api from './api.js';
 
 export function useUsers(params) {
@@ -26,23 +27,11 @@ export function useAuditLog(params) {
   });
 }
 
-/** Run a change, then reload the lists it affects. */
-function useChange(mutationFn, ...lists) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn,
-    onSuccess: () =>
-      Promise.all(
-        [...lists, 'audit-log'].map((list) => queryClient.invalidateQueries({ queryKey: [list] })),
-      ),
-  });
-}
-
 export const useSaveUser = (userId) =>
   useChange((values) => (userId ? api.updateUser(userId, values) : api.createUser(values)), 'users');
 
-export const useSetUserActive = () =>
-  useChange(({ userId, isActive }) => api.setUserActive(userId, isActive), 'users');
+export const useSetUserActive = (userId) =>
+  useChange((isActive) => api.setUserActive(userId, isActive), 'users');
 
 export const useResetPassword = (userId) => useChange(({ password }) => api.resetPassword(userId, password));
 

@@ -1,0 +1,93 @@
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, contains_eager
+
+from app.models import Material, Supplier, SupplierMaterial, Warehouse
+from app.repositories.records import contains_text, fetch_page
+from app.schemas.common import PageRequest
+
+MATERIAL_SORT = {
+    "material_code": Material.material_code,
+    "material_name": func.lower(Material.material_name),
+    "category": func.lower(Material.category),
+}
+WAREHOUSE_SORT = {
+    "warehouse_code": Warehouse.warehouse_code,
+    "warehouse_name": func.lower(Warehouse.warehouse_name),
+}
+SUPPLIER_SORT = {"name": func.lower(Supplier.name), "created_at": Supplier.created_at}
+
+
+def search_materials(
+    session: Session,
+    page: PageRequest,
+    sort: str,
+    search: str | None,
+    category: str | None,
+    is_active: bool | None,
+) -> tuple[list[Material], int]:
+    query = select(Material)
+    if search:
+        query = query.where(contains_text(search, Material.material_code, Material.material_name))
+    if category:
+        query = query.where(Material.category == category)
+    if is_active is not None:
+        query = query.where(Material.is_active == is_active)
+    return fetch_page(session, query, page, sort, MATERIAL_SORT)
+
+
+def list_categories(session: Session) -> list[str]:
+    return list(session.scalars(select(Material.category).distinct().order_by(Material.category)))
+
+
+def search_warehouses(
+    session: Session, page: PageRequest, sort: str, search: str | None, is_active: bool | None
+) -> tuple[list[Warehouse], int]:
+    query = select(Warehouse)
+    if search:
+        columns = (Warehouse.warehouse_code, Warehouse.warehouse_name, Warehouse.location)
+        query = query.where(contains_text(search, *columns))
+    if is_active is not None:
+        query = query.where(Warehouse.is_active == is_active)
+    return fetch_page(session, query, page, sort, WAREHOUSE_SORT)
+
+
+def search_suppliers(
+    session: Session, page: PageRequest, sort: str, search: str | None, is_active: bool | None
+) -> tuple[list[Supplier], int]:
+    query = select(Supplier)
+    if search:
+        query = query.where(contains_text(search, Supplier.name, Supplier.contact_person, Supplier.email))
+    if is_active is not None:
+        query = query.where(Supplier.is_active == is_active)
+    return fetch_page(session, query, page, sort, SUPPLIER_SORT)
+
+
+def list_supplier_materials(
+    session: Session, page: PageRequest, *, supplier_id: int | None = None, material_id: int | None = None
+) -> tuple[list[SupplierMaterial], int]:
+    """What one supplier sells, sorted by material code, or who sells one material, sorted by supplier."""
+    query = (
+        select(SupplierMaterial)
+        .join(SupplierMaterial.supplier)
+        .join(SupplierMaterial.material)
+        .options(contains_eager(SupplierMaterial.supplier), contains_eager(SupplierMaterial.material))
+    )
+    if supplier_id is not None:
+        query = query.where(SupplierMaterial.supplier_id == supplier_id)
+        return fetch_page(session, query, page, "code", {"code": Material.material_code})
+    query = query.where(SupplierMaterial.material_id == material_id)
+    return fetch_page(session, query, page, "name", {"name": func.lower(Supplier.name)})
+
+
+def lock_supplier_material(session: Session, supplier_id: int, material_id: int) -> SupplierMaterial | None:
+    return session.scalar(
+        select(SupplierMaterial)
+        .where(SupplierMaterial.supplier_id == supplier_id, SupplierMaterial.material_id == material_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+
+def has_suppliers(session: Session, material_id: int) -> bool:
+    query = select(SupplierMaterial.supplier_material_id).where(SupplierMaterial.material_id == material_id)
+    return session.scalar(query.limit(1)) is not None

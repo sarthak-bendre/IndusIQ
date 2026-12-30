@@ -2,8 +2,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Cookie, Response
 
+from app.api.access import CurrentUserDep
 from app.core.config import Settings
-from app.core.permissions import CurrentUserDep
 from app.db.session import SessionDep, SettingsDep
 from app.schemas.auth import CurrentUser, LoginRequest, TokenResponse
 from app.services import auth

@@ -40,15 +40,15 @@ export const session = (user, token = 'token-1') => [200, { access_token: token,
 
 export const ADMIN = {
   user_id: 1,
-  name: 'Meera Iyer',
+  name: 'Meera Kulkarni',
   email: 'meera@example.com',
   role_name: 'Administrator',
   permissions: ['system.manage', 'audit.view'],
 };
 export const VIEWER = {
   user_id: 2,
-  name: 'Karan Mehta',
-  email: 'karan@example.com',
+  name: 'Ketan Deshpande',
+  email: 'ketan@example.com',
   role_name: 'Management Viewer',
   permissions: ['spend.view'],
 };

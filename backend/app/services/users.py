@@ -10,8 +10,8 @@ from app.core.permissions import PermissionCode
 from app.core.security import hash_password
 from app.db.types import utc_now
 from app.models import Role, User
-from app.repositories import refresh_tokens, roles, users
-from app.schemas.common import Page, PageRequest
+from app.repositories import records, refresh_tokens, roles, users
+from app.schemas.common import Page, PageRequest, to_page
 from app.schemas.users import UserCreate, UserOut, UserUpdate
 from app.services import audit
 
@@ -25,14 +25,14 @@ def list_users(
     is_active: bool | None,
 ) -> Page[UserOut]:
     found, total = users.search(session, page, sort, text, role_id, is_active)
-    return Page(items=[to_out(user) for user in found], total=total, page=page.page, page_size=page.page_size)
+    return to_page([to_out(user) for user in found], total, page)
 
 
 def create_user(session: Session, actor_id: int | None, data: UserCreate) -> UserOut:
     role = _get_role(session, data.role_id)
     user = User(name=data.name, email=data.email, role=role, password_hash=hash_password(data.password))
     try:
-        users.add(session, user)
+        records.add(session, user)
     except IntegrityError as error:
         raise _explain(error) from error
     _record(session, actor_id, "created", user, after=_describe(user))
@@ -59,17 +59,8 @@ def update_user(session: Session, actor_id: int, user_id: int, data: UserUpdate)
         raise _explain(error) from error
     require_an_administrator(session)
 
-    after = _describe(user)
-    changed = [field for field in after if after[field] != before[field]]
-    if changed:
-        _record(
-            session,
-            actor_id,
-            "updated",
-            user,
-            before={field: before[field] for field in changed},
-            after={field: after[field] for field in changed},
-        )
+    if changed := audit.differences(before, _describe(user)):
+        _record(session, actor_id, "updated", user, **changed)
     session.commit()
     return to_out(user)
 
@@ -118,7 +109,7 @@ def to_out(user: User) -> UserOut:
 
 
 def _lock_user(session: Session, user_id: int) -> User:
-    user = users.lock(session, user_id)
+    user = records.lock(session, User, user_id)
     if user is None:
         raise AppError("not_found", "There is no such user.", status_code=404)
     return user
@@ -151,6 +142,7 @@ def _record(session: Session, actor_id: int | None, action: str, user: User, bef
         action=action,
         entity_type="user",
         entity_id=user.user_id,
+        entity_name=user.name,
         before=before,
         after=after,
     )

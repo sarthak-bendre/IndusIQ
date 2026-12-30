@@ -1,11 +1,12 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 
-from app.core.permissions import PermissionCode, require_permission
+from app.api.access import require_permission
+from app.core.permissions import PermissionCode
 from app.db.session import SessionDep
 from app.schemas.auth import CurrentUser
-from app.schemas.common import Page, PageDep
+from app.schemas.common import Page, PageDep, SearchText
 from app.schemas.users import PasswordReset, UserCreate, UserOut, UserSort, UserUpdate
 from app.services import users
 
@@ -20,11 +21,11 @@ def list_users(
     session: SessionDep,
     page: PageDep,
     sort: UserSort = "name",
-    search: Annotated[str | None, Query(max_length=120)] = None,
+    search: SearchText = None,
     role_id: int | None = None,
     is_active: bool | None = None,
 ) -> Page[UserOut]:
-    return users.list_users(session, page, sort, (search or "").strip() or None, role_id, is_active)
+    return users.list_users(session, page, sort, search, role_id, is_active)
 
 
 @router.post("", status_code=201)

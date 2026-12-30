@@ -3,8 +3,11 @@ import { useId, useState } from 'react';
 const BOX =
   'block h-11 w-full rounded-sm border border-ink-soft bg-white px-3 text-ink aria-invalid:border-lamp-red';
 
-/** A label, an input and its error. Pass options for a drop-down list. */
-export default function FormField({ label, hint, error, type = 'text', options, ...input }) {
+/**
+ * A label, an input and its error. Pass options for a drop-down list, or suggestions for a text
+ * box that offers values: both are lists of { value, label }.
+ */
+export default function FormField({ label, hint, error, type = 'text', options, suggestions, ...input }) {
   const id = useId();
   const [isVisible, setIsVisible] = useState(false);
   const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ');
@@ -31,7 +34,20 @@ export default function FormField({ label, hint, error, type = 'text', options, 
         </select>
       ) : (
         <div className="relative">
-          <input {...shared} type={type === 'password' && isVisible ? 'text' : type} />
+          <input
+            {...shared}
+            type={type === 'password' && isVisible ? 'text' : type}
+            list={suggestions && `${id}-list`}
+          />
+          {suggestions && (
+            <datalist id={`${id}-list`}>
+              {suggestions.map(({ value, label: text }) => (
+                <option key={value} value={value}>
+                  {text}
+                </option>
+              ))}
+            </datalist>
+          )}
           {type === 'password' && (
             <button
               type="button"

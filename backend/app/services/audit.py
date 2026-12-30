@@ -4,10 +4,16 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.core.permissions import SEES_STANDARD_COST, SEES_SUPPLIER_PRICE
 from app.models import AuditLog
 from app.repositories import audit as audit_repository
 from app.schemas.audit import AuditEntry, AuditFilter
-from app.schemas.common import Page, PageRequest
+from app.schemas.auth import CurrentUser
+from app.schemas.common import Page, PageRequest, to_page
+
+# The Administrator reads this log but may not see supplier prices, so the log must not show them.
+PRIVATE_FIELDS = {"unit_price": SEES_SUPPLIER_PRICE, "standard_cost": SEES_STANDARD_COST}
+HIDDEN = "hidden"
 
 
 def record(
@@ -17,6 +23,7 @@ def record(
     action: str,
     entity_type: str,
     entity_id: int | str | None = None,
+    entity_name: str | None = None,
     before: dict[str, Any] | None = None,
     after: dict[str, Any] | None = None,
 ) -> None:
@@ -31,6 +38,7 @@ def record(
             action=action,
             entity_type=entity_type,
             entity_id=None if entity_id is None else str(entity_id),
+            entity_name=entity_name,
             before_data=before,
             after_data=after,
         ),
@@ -49,8 +57,32 @@ def record_denied(session: Session, user_id: int, permission: str, request: str)
     session.commit()
 
 
-def list_entries(session: Session, page: PageRequest, filters: AuditFilter) -> Page[AuditEntry]:
+def differences(before: dict[str, Any], after: dict[str, Any]) -> dict[str, dict[str, Any]] | None:
+    """Keep only the fields that changed, ready to pass to record(). None if nothing did."""
+    changed = [field for field in after if after[field] != before[field]]
+    if not changed:
+        return None
+    return {
+        "before": {field: before[field] for field in changed},
+        "after": {field: after[field] for field in changed},
+    }
+
+
+def list_entries(
+    session: Session, user: CurrentUser, page: PageRequest, filters: AuditFilter
+) -> Page[AuditEntry]:
     rows, total = audit_repository.search(session, page, filters)
-    return Page(
-        items=[AuditEntry(**row) for row in rows], total=total, page=page.page, page_size=page.page_size
-    )
+    entries = [AuditEntry(**row) for row in rows]
+    for entry in entries:
+        entry.before_data = _hide_private(entry.before_data, user)
+        entry.after_data = _hide_private(entry.after_data, user)
+    return to_page(entries, total, page)
+
+
+def _hide_private(data: dict[str, Any] | None, user: CurrentUser) -> dict[str, Any] | None:
+    if data is None:
+        return None
+    return {
+        field: value if field not in PRIVATE_FIELDS or user.can(*PRIVATE_FIELDS[field]) else HIDDEN
+        for field, value in data.items()
+    }

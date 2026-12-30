@@ -1,6 +1,29 @@
 const time = new Intl.DateTimeFormat('en-IN', { timeStyle: 'medium' });
 const dateTime = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'medium' });
 
+const rupees = new Intl.NumberFormat('en-IN', {
+  style: 'currency',
+  currency: 'INR',
+  maximumFractionDigits: 4,
+});
+const quantity = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 3 });
+
+/** Takes the API's text, not a JavaScript number, so large amounts stay exact. */
+export function formatMoney(value) {
+  return rupees.format(value);
+}
+
+const ONE = { pcs: 'piece', m: 'metre', 'sq m': 'square metre', l: 'litre' };
+
+/** "piece" for pcs, as in "₹180.00 per piece". */
+export function oneUnit(unit) {
+  return ONE[unit] ?? unit;
+}
+
+export function formatQuantity(value, unit) {
+  return `${quantity.format(value)} ${unit}`;
+}
+
 /** The API sends UTC; people read their own local time. */
 export function formatTime(value) {
   return time.format(new Date(value));

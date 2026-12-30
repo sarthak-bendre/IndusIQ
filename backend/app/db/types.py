@@ -1,7 +1,12 @@
 from datetime import UTC, datetime
 
+from sqlalchemy import Numeric
 from sqlalchemy.dialects.oracle import TIMESTAMP
 from sqlalchemy.types import TypeDecorator
+
+# Exact decimals, never floating point.
+QUANTITY = Numeric(18, 3)
+MONEY = Numeric(18, 4)
 
 
 class UtcDateTime(TypeDecorator):

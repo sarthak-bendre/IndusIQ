@@ -8,6 +8,12 @@ import AdminLayout, { AdminStart } from './features/admin/AdminLayout.jsx';
 import AuditLogPage from './features/admin/AuditLogPage.jsx';
 import RolesPage from './features/admin/RolesPage.jsx';
 import UsersPage from './features/admin/UsersPage.jsx';
+import { CAN_VIEW_MATERIALS, CAN_VIEW_SUPPLIERS } from './features/masterdata/access.js';
+import MaterialPage from './features/masterdata/MaterialPage.jsx';
+import MaterialsPage from './features/masterdata/MaterialsPage.jsx';
+import SupplierPage from './features/masterdata/SupplierPage.jsx';
+import SuppliersPage from './features/masterdata/SuppliersPage.jsx';
+import WarehousesPage from './features/masterdata/WarehousesPage.jsx';
 import SystemStatusPage from './features/system/SystemStatusPage.jsx';
 import AppLayout from './layouts/AppLayout.jsx';
 
@@ -23,13 +29,22 @@ export default function App() {
           {/* The dashboard takes over "/" in Phase 8. */}
           <Route index element={<Navigate to="/account" replace />} />
           <Route path="account" element={<AccountPage />} />
+          <Route element={<ProtectedRoute anyOf={CAN_VIEW_MATERIALS} />}>
+            <Route path="materials" element={<MaterialsPage />} />
+            <Route path="materials/:materialId" element={<MaterialPage />} />
+            <Route path="warehouses" element={<WarehousesPage />} />
+          </Route>
+          <Route element={<ProtectedRoute anyOf={CAN_VIEW_SUPPLIERS} />}>
+            <Route path="suppliers" element={<SuppliersPage />} />
+            <Route path="suppliers/:supplierId" element={<SupplierPage />} />
+          </Route>
           <Route path="admin" element={<AdminLayout />}>
             <Route index element={<AdminStart />} />
-            <Route element={<ProtectedRoute permission="system.manage" />}>
+            <Route element={<ProtectedRoute anyOf={['system.manage']} />}>
               <Route path="users" element={<UsersPage />} />
               <Route path="roles" element={<RolesPage />} />
             </Route>
-            <Route element={<ProtectedRoute permission="audit.view" />}>
+            <Route element={<ProtectedRoute anyOf={['audit.view']} />}>
               <Route path="audit" element={<AuditLogPage />} />
             </Route>
           </Route>

@@ -1,3 +1,4 @@
+import re
 from threading import Barrier, Thread
 
 import pytest
@@ -44,6 +45,10 @@ def endpoints(client):
             yield method.upper(), path
 
 
+def fill_in(path):
+    return re.sub(r"\{\w+\}", "1", path)
+
+
 def error_of(response):
     return response.json()["error"]
 
@@ -59,23 +64,23 @@ def test_every_endpoint_except_the_public_ones_needs_a_login(client):
     protected = [(method, path) for method, path in endpoints(client) if path not in PUBLIC]
     assert protected
     for method, path in protected:
-        response = client.request(method, path.replace("{user_id}", "1").replace("{role_id}", "1"))
+        response = client.request(method, fill_in(path))
         assert response.status_code == 401, (method, path)
         assert response.headers["WWW-Authenticate"] == "Bearer"
 
 
-def test_a_viewer_gets_403_from_every_admin_endpoint_and_it_is_recorded(client, sign_in, admin):
+def test_a_viewer_gets_403_from_every_protected_endpoint_and_it_is_recorded(client, sign_in, admin):
     viewer = sign_in("Management Viewer")
     assert viewer.get("/api/auth/me").status_code == 200
     for method, path in endpoints(client):
         if path in PUBLIC | ANY_USER:
             continue
-        response = viewer.request(method, path.replace("{user_id}", "1").replace("{role_id}", "1"))
+        response = viewer.request(method, fill_in(path))
         assert response.status_code == 403, (method, path)
         assert error_of(response)["code"] == "not_allowed"
 
     entry = latest_audit(admin, user_id=viewer.user.user_id, action="denied")
-    assert entry["entity_id"] in {"system.manage", "audit.view"}
+    assert set(entry["entity_id"].split(" or ")) <= set(PermissionCode)
     assert entry["after_data"]["request"].split()[0] in {"GET", "POST", "PATCH", "PUT"}
 
 
@@ -94,7 +99,7 @@ def test_deactivating_a_user_takes_effect_on_their_next_request(admin, sign_in):
 
 
 def test_create_find_and_page_through_users(admin, role_ids):
-    for name in ("Asha Rao 100%", "asha rao 200", "Vikram Shah"):
+    for name in ("Asha Patil 100%", "asha patil 200", "Vikram Shinde"):
         response = admin.post(
             "/api/users",
             json={
@@ -113,9 +118,9 @@ def test_create_find_and_page_through_users(admin, role_ids):
         body = admin.get("/api/users", params=params).json()
         return [user["name"] for user in body["items"]], body["total"]
 
-    assert names(search="ASHA") == (["Asha Rao 100%", "asha rao 200"], 2)
-    assert names(search="asha", sort="-name", page_size=1, page=2) == (["Asha Rao 100%"], 2)
-    assert names(search="100%") == (["Asha Rao 100%"], 1), "% must not act as a wildcard"
+    assert names(search="ASHA") == (["Asha Patil 100%", "asha patil 200"], 2)
+    assert names(search="asha", sort="-name", page_size=1, page=2) == (["Asha Patil 100%"], 2)
+    assert names(search="100%") == (["Asha Patil 100%"], 1), "% must not act as a wildcard"
     assert names(search="asha", role_id=role_ids["Finance Manager"]) == ([], 0)
     assert names(search="asha", is_active=False) == ([], 0)
 

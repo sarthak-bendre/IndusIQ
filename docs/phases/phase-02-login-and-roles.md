@@ -117,7 +117,7 @@ def create_material(data: MaterialCreate, session: SessionDep, user: MaterialEdi
 | `migrations/versions/0002_login_and_roles.py` | Six tables, their grants, and the starting roles and permissions |
 | `migrations/grants.py` | Gives the API's database user access to one table |
 | `app/core/security.py` | Password hashes and tokens |
-| `app/core/permissions.py` | The list of permissions, and the check each endpoint uses |
+| `app/core/permissions.py` | The list of permissions. The check each endpoint uses is in `app/api/access.py` since Phase 3 |
 | `app/models/` | `access.py`: users, roles, permissions and sessions. `audit.py`: the audit log |
 | `app/{api,services,repositories,schemas}/` | One file per layer for login, users, roles and audit |
 | `scripts/create_admin.py` | Creates an administrator from the terminal |

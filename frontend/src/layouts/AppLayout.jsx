@@ -3,8 +3,12 @@ import { NavLink, Outlet } from 'react-router';
 
 import { useAuth } from '../auth/authContext.js';
 import ErrorMessage from '../components/ErrorMessage.jsx';
+import { CAN_VIEW_MATERIALS, CAN_VIEW_SUPPLIERS } from '../features/masterdata/access.js';
 
 const LINKS = [
+  { to: '/materials', label: 'Materials', permissions: CAN_VIEW_MATERIALS },
+  { to: '/warehouses', label: 'Warehouses', permissions: CAN_VIEW_MATERIALS },
+  { to: '/suppliers', label: 'Suppliers', permissions: CAN_VIEW_SUPPLIERS },
   { to: '/admin', label: 'Administration', permissions: ['system.manage', 'audit.view'] },
   { to: '/status', label: 'System status' },
 ];

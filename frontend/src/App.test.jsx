@@ -9,13 +9,13 @@ const ROLES = [
   { role_id: 1, role_name: 'Administrator', permissions: ['system.manage', 'audit.view'] },
   { role_id: 7, role_name: 'Management Viewer', permissions: ['spend.view'] },
 ];
-const KARAN = { ...VIEWER, role_id: 7, is_active: true, created_at: '2026-12-30T06:00:00Z' };
+const KETAN = { ...VIEWER, role_id: 7, is_active: true, created_at: '2026-12-30T06:00:00Z' };
 const MEERA = { ...ADMIN, role_id: 1, is_active: true, created_at: '2026-12-30T06:00:00Z' };
 const page = (items) => [200, { items, total: items.length, page: 1, page_size: 25 }];
 const adminApi = {
   'POST /auth/refresh': session(ADMIN),
   'GET /auth/me': [200, ADMIN],
-  'GET /users': page([KARAN, MEERA]),
+  'GET /users': page([KETAN, MEERA]),
   'GET /roles': [200, ROLES],
   'GET /permissions': [
     200,
@@ -38,7 +38,7 @@ afterEach(() => {
 
 async function signIn(password = 'correct horse battery') {
   await title('Sign in');
-  await user.type(screen.getByLabelText('Email'), 'karan@example.com');
+  await user.type(screen.getByLabelText('Email'), 'ketan@example.com');
   await user.type(screen.getByLabelText('Password'), password);
   await click('Sign in');
 }
@@ -60,13 +60,13 @@ describe('signing in', () => {
     await signIn('wrong');
     expect(await screen.findByText('The email or password is not correct.')).toBeInTheDocument();
     expect(screen.getByLabelText('Password')).toHaveValue('');
-    expect(screen.getByLabelText('Email')).toHaveValue('karan@example.com');
+    expect(screen.getByLabelText('Email')).toHaveValue('ketan@example.com');
   });
 
   test('continues an earlier session after a page reload', async () => {
     fakeApi({ 'POST /auth/refresh': session(VIEWER) });
     openApp('/');
-    await title('Karan Mehta');
+    await title('Ketan Deshpande');
   });
 });
 
@@ -83,7 +83,7 @@ describe('signing out', () => {
     openApp('/account');
     await click('Sign out');
     expect(await screen.findByText(/You are still signed in/)).toBeInTheDocument();
-    await title('Karan Mehta');
+    await title('Ketan Deshpande');
   });
 });
 
@@ -99,8 +99,8 @@ describe('users', () => {
   test('cannot be deactivated from your own row', async () => {
     fakeApi(adminApi);
     openApp('/admin');
-    await screen.findByRole('button', { name: 'Deactivate Karan Mehta' });
-    expect(screen.queryByRole('button', { name: 'Deactivate Meera Iyer' })).not.toBeInTheDocument();
+    await screen.findByRole('button', { name: 'Deactivate Ketan Deshpande' });
+    expect(screen.queryByRole('button', { name: 'Deactivate Meera Kulkarni' })).not.toBeInTheDocument();
   });
 
   test('are checked before sending, then show the problem the API found beside its field', async () => {
@@ -112,7 +112,7 @@ describe('users', () => {
     await click('Add user');
     const dialog = within(screen.getByRole('dialog', { name: 'Add user' }));
 
-    await user.type(dialog.getByLabelText('Name'), 'Karan');
+    await user.type(dialog.getByLabelText('Name'), 'Ketan');
     await user.type(dialog.getByLabelText('First password'), 'short');
     await user.click(dialog.getByRole('button', { name: 'Add user' }));
     expect(await dialog.findByText('Use at least 12 characters')).toBeInTheDocument();
@@ -120,15 +120,15 @@ describe('users', () => {
     expect(requests.some(({ name }) => name === 'POST /users')).toBe(false);
 
     await user.type(dialog.getByLabelText('First password'), ' but now long enough');
-    await user.type(dialog.getByLabelText('Email'), 'karan@example.com');
+    await user.type(dialog.getByLabelText('Email'), 'ketan@example.com');
     await user.selectOptions(dialog.getByLabelText('Role'), 'Management Viewer');
     await user.click(dialog.getByRole('button', { name: 'Add user' }));
     expect(await dialog.findByText('Another user already has this email.')).toBeInTheDocument();
     expect(dialog.getByLabelText('Email')).toBeInvalid();
     expect(dialog.getByLabelText('Email')).toHaveFocus();
     expect(requests.find(({ name }) => name === 'POST /users').body).toEqual({
-      name: 'Karan',
-      email: 'karan@example.com',
+      name: 'Ketan',
+      email: 'ketan@example.com',
       role_id: 7,
       password: 'short but now long enough',
     });
@@ -137,10 +137,10 @@ describe('users', () => {
   test('are deactivated only after confirming', async () => {
     const requests = fakeApi({
       ...adminApi,
-      'POST /users/2/deactivate': [200, { ...KARAN, is_active: false }],
+      'POST /users/2/deactivate': [200, { ...KETAN, is_active: false }],
     });
     openApp('/admin/users');
-    await click('Deactivate Karan Mehta');
+    await click('Deactivate Ketan Deshpande');
     expect(requests.some(({ name }) => name.endsWith('deactivate'))).toBe(false);
     await click('Deactivate');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());

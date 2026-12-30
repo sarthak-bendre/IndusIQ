@@ -1,15 +1,6 @@
-"""Permission names, and the checks that every protected endpoint uses."""
+"""Permission names, and which of them reveal money."""
 
 from enum import StrEnum
-from typing import Annotated
-
-from fastapi import Depends, Request
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-
-from app.core.errors import AppError
-from app.db.session import SessionDep, SettingsDep
-from app.schemas.auth import CurrentUser
-from app.services import audit, auth
 
 
 class PermissionCode(StrEnum):
@@ -33,27 +24,10 @@ class PermissionCode(StrEnum):
     ASSISTANT_ASK = "assistant.ask"
 
 
-bearer = HTTPBearer(auto_error=False, description="The access_token from POST /api/auth/login")
-
-
-def get_current_user(
-    session: SessionDep,
-    settings: SettingsDep,
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-) -> CurrentUser:
-    return auth.load_current_user(session, settings, credentials.credentials if credentials else None)
-
-
-CurrentUserDep = Annotated[CurrentUser, Depends(get_current_user)]
-
-
-def require_permission(code: PermissionCode):
-    """Use as: user: Annotated[CurrentUser, Depends(require_permission(PermissionCode.STOCK_VIEW))]"""
-
-    def check(request: Request, session: SessionDep, user: CurrentUserDep) -> CurrentUser:
-        if code not in user.permissions:
-            audit.record_denied(session, user.user_id, code, f"{request.method} {request.url.path}")
-            raise AppError("not_allowed", "Your role does not allow this.", status_code=403)
-        return user
-
-    return check
+# Any one of these is enough. Everyone else gets null, here and in the audit log.
+SEES_SUPPLIER_PRICE = (PermissionCode.SUPPLIER_VIEW_PRICES,)
+SEES_STANDARD_COST = (
+    PermissionCode.MATERIAL_MANAGE,
+    PermissionCode.SUPPLIER_VIEW_PRICES,
+    PermissionCode.SPEND_VIEW,
+)
