@@ -4,11 +4,13 @@ INDUSIQ_OWNER owns the tables and runs migrations.
 INDUSIQ_APP runs the API and can only log in until a migration grants it more.
 INDUSIQ_TEST_OWNER and INDUSIQ_TEST_APP are the same pair for the automated tests,
 which drop and rebuild their tables and must never touch the development data.
+A server needs no tests: --without-tests leaves these two out.
 
 Safe to run again: existing users keep their data, and their passwords and
 privileges are reset to match backend/.env and the lists below.
 """
 
+import argparse
 import os
 import re
 import sys
@@ -84,29 +86,39 @@ def ensure_user(cursor, name: str, password: str, privileges: tuple[str, ...], q
     return "updated" if exists else "created"
 
 
-def main() -> int:
+def connect_as_administrator() -> oracledb.Connection:
+    """Raises KeyError if a setting is missing."""
     load_dotenv(ROOT / "backend" / ".env")
-    # Read separately so the administrator password never enters the environment.
-    admin_password = dotenv_values(ROOT / ".env").get("ORACLE_ADMIN_PASSWORD")
-    if not admin_password or not os.getenv("DB_DSN"):
-        print("Missing settings. Run: python backend/scripts/create_env.py", file=sys.stderr)
-        return 1
+    # On a development PC it is read separately, so that it never enters the environment.
+    password = os.getenv("ORACLE_ADMIN_PASSWORD") or dotenv_values(ROOT / ".env")["ORACLE_ADMIN_PASSWORD"]
+    return oracledb.connect(user="SYSTEM", password=password, dsn=os.environ["DB_DSN"], tcp_connect_timeout=10)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Create the IndusIQ tablespace and its database users.")
+    parser.add_argument("--without-tests", action="store_true", help="leave out the users of the tests")
+    with_tests = not parser.parse_args().without_tests
 
     try:
-        with oracledb.connect(
-            user="SYSTEM", password=admin_password, dsn=os.environ["DB_DSN"], tcp_connect_timeout=10
-        ) as connection, connection.cursor() as cursor:
+        with connect_as_administrator() as connection, connection.cursor() as cursor:
             print(f"{TABLESPACE}: {ensure_tablespace(cursor)}")
             owner_password = os.environ["DB_OWNER_PASSWORD"]
             app_password = os.environ["DB_APP_PASSWORD"]
-            for user, password, privileges, quota in (
+            accounts = [
                 (os.environ["DB_OWNER_USER"], owner_password, OWNER_PRIVILEGES, True),
                 (os.environ["DB_APP_USER"], app_password, APP_PRIVILEGES, False),
-                (TEST_OWNER, owner_password, OWNER_PRIVILEGES, True),
-                (TEST_APP, app_password, APP_PRIVILEGES, False),
-            ):
+            ]
+            if with_tests:
+                accounts += [
+                    (TEST_OWNER, owner_password, OWNER_PRIVILEGES, True),
+                    (TEST_APP, app_password, APP_PRIVILEGES, False),
+                ]
+            for user, password, privileges, quota in accounts:
                 result = ensure_user(cursor, user, password, privileges, quota)
                 print(f"{user}: {result} ({', '.join(privileges)})")
+    except KeyError as error:
+        print(f"Missing setting {error}. Run: python backend/scripts/create_env.py", file=sys.stderr)
+        return 1
     except oracledb.Error as error:
         print(f"Database setup failed: {error}", file=sys.stderr)
         return 1

@@ -16,7 +16,7 @@ Run these in PowerShell from the project folder, with Docker Desktop running.
 | 2. Create the Python environment | `python -m venv backend\.venv` | No output |
 | 3. Install packages | `backend\.venv\Scripts\python -m pip install -r backend\requirements.txt` | `Successfully installed ...` |
 | 4. Create passwords | `backend\.venv\Scripts\python backend\scripts\create_env.py` | `Created .env` and `Created backend\.env` |
-| 5. Start Oracle | `docker compose up -d --wait` | `Container indusiq-oracle Healthy` |
+| 5. Start Oracle | `docker compose up -d --wait oracle` | `Container indusiq-oracle Healthy` |
 | 6. Create the database users | `backend\.venv\Scripts\python backend\scripts\setup_database.py` | `INDUSIQ_OWNER: created` and `INDUSIQ_APP: created` |
 | 7. Run the gate | `backend\.venv\Scripts\python backend\scripts\check_oracle.py` | Oracle version, then `Phase 0 gate passed` |
 
@@ -74,8 +74,8 @@ tests from later phases:
 | Message | Fix |
 | --- | --- |
 | `failed to connect to the docker API` | Start Docker Desktop and wait until it says it is running |
-| `Cannot connect to Oracle: DPY-6005` | Oracle is stopped. Run `docker compose up -d --wait` |
-| `ORA-01017: invalid credential` | The passwords in `.env` changed. Run `docker compose up -d --wait`, then `setup_database.py`. Data is kept |
+| `Cannot connect to Oracle: DPY-6005` | Oracle is stopped. Run `docker compose up -d --wait oracle` |
+| `ORA-01017: invalid credential` | The passwords in `.env` changed. Run `docker compose up -d --wait oracle`, then `setup_database.py`. Data is kept |
 | `port is already allocated` | Change `ORACLE_PORT` in `.env` and the port in `DB_DSN` in `backend\.env` |
 | `Run python backend/scripts/create_env.py first` | Do step 4 |
 

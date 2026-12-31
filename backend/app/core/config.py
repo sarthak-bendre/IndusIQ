@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     login_attempt_minutes: int = 15
     # The same for one network address. Higher, because a whole office may share one.
     login_address_limit: int = 50
+    # How many processes the API has. Uvicorn reads the same variable. Each counts failed logins by itself.
+    web_concurrency: int = Field(1, ge=1)
     # In bytes. The longest form, an issue of 500 materials, needs less than a tenth of this.
     request_size_limit: int = 1_000_000
 

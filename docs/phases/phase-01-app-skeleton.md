@@ -39,7 +39,7 @@ npm run dev
 1. Open <http://localhost:5173>. The green lamp is lit and the page says "Everything is running".
 2. Run `docker compose stop oracle`. Within about 10 seconds the red lamp lights and the page says
    "The database is not answering". The API still says "Answering".
-3. Run `docker compose up -d --wait`. The page turns green by itself.
+3. Run `docker compose up -d --wait oracle`. The page turns green by itself.
 4. Press Ctrl+C in the API terminal. The page says "The API is not answering".
 
 Keep the page visible while you test: browsers slow down pages in hidden tabs.

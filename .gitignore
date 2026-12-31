@@ -3,6 +3,9 @@
 .env.*
 !.env.example
 
+# The certificate for HTTPS and its key
+certificates/
+
 # Python
 .venv/
 __pycache__/

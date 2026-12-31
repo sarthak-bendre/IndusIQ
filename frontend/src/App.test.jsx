@@ -68,6 +68,15 @@ describe('signing in', () => {
     openApp('/');
     await title('Dashboard');
   });
+
+  test('shows on every page whose figures these are', async () => {
+    fakeApi({
+      'POST /auth/refresh': session(VIEWER),
+      'GET /settings/company': [200, { company_name: 'Torna Pumps (demo)' }],
+    });
+    openApp('/account');
+    expect(await screen.findByText('Torna Pumps (demo)')).toBeInTheDocument();
+  });
 });
 
 describe('signing out', () => {
@@ -92,12 +101,12 @@ describe('signing out', () => {
   });
 });
 
-test('a role without the permission sees no menu entry, no page and sends no request', async () => {
+test('a role without the permission sees no menu entry and no page, and sends no request for it', async () => {
   const requests = fakeApi({ 'POST /auth/refresh': session(VIEWER) });
   openApp('/admin/users');
   await title('Your role cannot open this page');
   expect(screen.queryByRole('link', { name: 'Administration' })).not.toBeInTheDocument();
-  expect(requests.map(({ name }) => name)).toEqual(['POST /auth/refresh']);
+  expect(requests.map(({ name }) => name)).toEqual(['POST /auth/refresh', 'GET /settings/company']);
 });
 
 describe('users', () => {

@@ -31,3 +31,9 @@ class AppSettings(BaseModel):
     price_increase_percent: Annotated[Decimal, Field(gt=0, le=1000, decimal_places=2), AsText] = Field(
         Decimal(10), description="A price that rose by this much since the last order is pointed out"
     )
+
+
+class CompanyOut(BaseModel):
+    """What every page shows. The other settings are only for the Administrator."""
+
+    company_name: str | None

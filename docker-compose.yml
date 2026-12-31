@@ -1,9 +1,30 @@
+# Starts all of IndusIQ:      docker compose up -d --wait
+# Only Oracle, to develop:    docker compose up -d --wait oracle
 name: indusiq
+
+# Old messages go, so that the disk does not fill up.
+x-logs: &logs
+  driver: local
+  options:
+    max-size: 10m
+    max-file: "5"
+
+# The API, the setup and the backups are the same image. Each gets only the passwords that it needs.
+x-backend: &backend
+  image: ${COMPOSE_PROJECT_NAME}-backend
+  build: ./backend
+  env_file: ./backend/.env
+  read_only: true
+  tmpfs: /tmp
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: *logs
 
 services:
   oracle:
     image: container-registry.oracle.com/database/free:23.26.4.0-lite
-    container_name: indusiq-oracle
+    container_name: ${COMPOSE_PROJECT_NAME}-oracle
+    restart: unless-stopped
     environment:
       ORACLE_PWD: ${ORACLE_ADMIN_PASSWORD:?Run python backend/scripts/create_env.py first}
     ports:
@@ -16,12 +37,90 @@ services:
       # The image's own check passes just before the administrator password is set,
       # so also wait for the file that mark-ready.sh creates.
       test: ["CMD-SHELL", "test -f /tmp/indusiq-ready && /opt/oracle/scripts/base/checkDBStatus.sh >/dev/null"]
-      start_period: 180s
+      start_period: 300s
       start_interval: 3s
       interval: 15s
       timeout: 30s
       retries: 4
     stop_grace_period: 60s
+    logging: *logs
+
+  # Creates the database users and brings the tables up to date, then ends. Runs again with each "up".
+  setup:
+    <<: *backend
+    command: sh -c "python scripts/setup_database.py --without-tests && python -m alembic upgrade head"
+    environment:
+      DB_DSN: oracle:1521/FREEPDB1
+      ORACLE_ADMIN_PASSWORD: ${ORACLE_ADMIN_PASSWORD}
+    volumes:
+      # For restore.py
+      - ${BACKUP_FOLDER:-./backups}:/indusiq/backups
+    depends_on:
+      oracle:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    restart: unless-stopped
+    environment:
+      DB_DSN: oracle:1521/FREEPDB1
+      # The API must not have the password of the tables' owner.
+      DB_OWNER_PASSWORD: ""
+      # Each process answers several people. Python uses one processor core for each of them.
+      WEB_CONCURRENCY: ${API_PROCESSES:-3}
+      # Ollama runs on the PC itself, not in a container.
+      LLM_URL: ${DOCKER_LLM_URL:-http://host.docker.internal:11434/v1}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/health')"]
+      start_period: 60s
+      start_interval: 1s
+      interval: 30s
+      timeout: 10s
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+
+  web:
+    image: ${COMPOSE_PROJECT_NAME}-web
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      # Only this PC. Other PCs need HTTPS: docker-compose.https.yml
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+    read_only: true
+    tmpfs: ["/run:uid=101", "/var/cache/nginx:uid=101", /tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/"]
+      start_period: 30s
+      start_interval: 1s
+      interval: 30s
+      timeout: 5s
+    logging: *logs
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Saves every record once a day in the folder "backups", or in BACKUP_FOLDER from .env.
+  backup:
+    <<: *backend
+    restart: unless-stopped
+    command: python scripts/backup.py --daily
+    environment:
+      DB_DSN: oracle:1521/FREEPDB1
+    volumes:
+      - ${BACKUP_FOLDER:-./backups}:/indusiq/backups
+    healthcheck:
+      test: ["CMD", "python", "scripts/backup.py", "--is-recent"]
+      start_period: 60s
+      start_interval: 2s
+      interval: 5m
+      timeout: 10s
+    depends_on:
+      setup:
+        condition: service_completed_successfully
 
 volumes:
   oracle-data:

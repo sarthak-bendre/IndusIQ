@@ -3,15 +3,21 @@
 Every name here is invented.
 
 Safe to run again: records that already exist are left as they are.
+
+With --logins it also asks for a password, and gives it to all people of the sample. So you can sign in as each
+of them, and see what each role may do. Without it, nobody can sign in as them.
 """
 
+import argparse
 import sys
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
+from getpass import getpass
 from pathlib import Path
 from uuid import uuid4
 
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -68,6 +74,7 @@ from app.schemas.requisitions import (
     RequisitionStatus,
     SeenVersion,
 )
+from app.schemas.users import PasswordReset
 from app.services import (
     app_settings,
     boms,
@@ -79,6 +86,7 @@ from app.services import (
     purchase_orders,
     requisitions,
     suppliers,
+    users,
     warehouses,
 )
 from scripts.sample_history import OLD_STORE, add_history
@@ -636,6 +644,11 @@ PLANS = [
     ("NIR-OW-25", 10, -12, -5, "Openwell pumps for Baramati", "completed"),
     ("VST-VT-80", 4, 45, 60, "Turbine pumps for the Ratnagiri tender", "draft"),
     ("SVT-GR-32", 8, 14, 20, "Gear pumps for Jalgaon", "cancelled"),
+    ("SVT-GR-32", 3, -26, -20, "Gear pumps for an oil mill in Latur", "completed"),
+    ("SVT-GR-32", 2, -18, -14, "Gear pumps for a dairy in Baramati", "completed"),
+    ("PWN-DW-50", 3, 50, 58, "Dewatering pumps for a metro site in Pune", "draft"),
+    ("KYN-SP-50", 4, 62, 70, "Farm pumps for Sangli", "draft"),
+    ("MLA-BF-50", 6, 75, 90, "Base frame sets for Solapur", "draft"),
 ]
 CANCELLATION = "The customer moved the order to next year"
 COMPANY = AppSettings(company_name="Torna Pumps (demo)", company_address="MIDC Chakan, Pune 410501")
@@ -1061,15 +1074,37 @@ def _add(session: Session, create):
         raise
 
 
+def give_logins(session: Session, password: str) -> list[CurrentUser]:
+    """Everyone gets the same password."""
+    people = [sample_user(session, role_name) for role_name in PEOPLE]
+    for person in people:
+        users.reset_password(session, None, person.user_id, password)
+    return people
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Add the sample factory. All of it is invented.")
+    parser.add_argument("--logins", action="store_true", help="give all people of the sample one password")
+    password = None
+    if parser.parse_args().logins:
+        password = getpass("Password for the people of the sample (at least 12 characters, not shown): ")
+        try:
+            PasswordReset(password=password)
+        except ValidationError as error:
+            print(f"Nothing was added. {error.errors()[0]['msg']}", file=sys.stderr)
+            return 1
+
     try:
         with Session(create_db_engine(Settings()), expire_on_commit=False) as session:
             added = seed(session)
+            people = give_logins(session, password) if password else []
     except SQLAlchemyError as error:
         print(f"Database error: {first_line(error)}", file=sys.stderr)
         return 1
     for kind, count in added.items():
         print(f"{kind}: {count} added")
+    for person in people:
+        print(f"Sign in as {person.email}: {person.role_name}")
     return 0
 
 

@@ -6,6 +6,7 @@ Run from the backend folder:
 
 import logging
 from contextlib import asynccontextmanager
+from math import ceil
 
 from fastapi import FastAPI
 from sqlalchemy.orm import sessionmaker
@@ -54,13 +55,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="IndusIQ API",
-        version="0.11.0",
+        version="1.0.0",
         lifespan=lifespan,
         responses={"default": {"model": ErrorResponse, "description": "Any error"}},
     )
     app.state.settings = settings
     app.state.llm = llm
-    app.state.failed_logins = FailedLogins(settings.login_address_limit, settings.login_attempt_minutes)
+    failed_logins = ceil(settings.login_address_limit / settings.web_concurrency)
+    app.state.failed_logins = FailedLogins(failed_logins, settings.login_attempt_minutes)
     # Keep loaded values after a commit, so building the response needs no second query.
     app.state.session_factory = sessionmaker(engine, expire_on_commit=False)
     app.add_middleware(RequestSizeMiddleware, limit=settings.request_size_limit)

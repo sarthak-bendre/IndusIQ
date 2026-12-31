@@ -21,6 +21,7 @@ PEOPLE = {
     OFFICER: "Amol Shinde",
     "Procurement Manager": "Madhuri Kulkarni",
     "Finance Manager": "Shantanu Deshmukh",
+    "Management Viewer": "Rohini Gaikwad",
 }
 
 

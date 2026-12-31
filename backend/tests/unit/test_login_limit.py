@@ -1,6 +1,7 @@
 import pytest
 
 from app.core.errors import AppError
+from app.main import create_app
 from app.services import login_limit
 from app.services.login_limit import WRONG_CREDENTIALS, FailedLogins
 
@@ -60,3 +61,9 @@ def test_old_addresses_are_forgotten(clock):
     clock[0] += 15 * 60
     fail(limit, HOME)
     assert list(limit._times) == [HOME]
+
+
+def test_several_processes_share_the_limit(make_settings):
+    """Each counts for itself, so each allows its part. Together that is the limit, rounded up."""
+    app = create_app(make_settings(login_address_limit=50, web_concurrency=3))
+    assert app.state.failed_logins.limit == 17

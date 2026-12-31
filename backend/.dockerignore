@@ -1,0 +1,9 @@
+# Only what the containers need. Never the passwords in .env.
+*
+!alembic.ini
+!app
+!constraints.txt
+!migrations
+!requirements-app.txt
+!scripts
+**/__pycache__

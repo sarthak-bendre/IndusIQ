@@ -42,7 +42,7 @@ const VIEWS = {
 // Start-up commands help on a development PC only, so the built app does not contain them.
 const START_COMMANDS = import.meta.env.DEV
   ? {
-      'database-down': { where: 'the project folder', command: 'docker compose up -d --wait' },
+      'database-down': { where: 'the project folder', command: 'docker compose up -d --wait oracle' },
       'api-down': {
         where: 'the backend folder',
         command:

@@ -616,6 +616,8 @@ def test_the_printed_order_names_both_companies(admin, officer, new_supplier, ap
     order = draft_order(approved(supplier_id=supplier), supplier_id=supplier)
     document = ok(officer.get(f"{ORDERS}/{order['po_id']}/document"))
     assert (document["buyer"]["name"], document["buyer"]["address"]) == tuple(company.values())
+    # Every page shows the name, whatever the role.
+    assert ok(officer.get("/api/settings/company")) == {"company_name": "Shivneri Pumps"}
     assert document["supplier"]["contact_person"] == "Anita Kale"
     assert document["payment_terms"] == "30 days from invoice"
     assert document["deliver_to"]["address"] == "Chakan"

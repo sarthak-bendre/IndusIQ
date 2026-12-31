@@ -1,0 +1,3 @@
+# Backups hold every record, so they never go to GitHub. This file keeps the folder.
+*
+!.gitignore

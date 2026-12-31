@@ -81,7 +81,7 @@ def set_active(session: Session, actor_id: int, user_id: int, is_active: bool) -
     return to_out(user)
 
 
-def reset_password(session: Session, actor_id: int, user_id: int, password: str) -> None:
+def reset_password(session: Session, actor_id: int | None, user_id: int, password: str) -> None:
     user = _lock_user(session, user_id)
     user.password_hash = hash_password(password)
     # Whoever knew the old password must not stay signed in.

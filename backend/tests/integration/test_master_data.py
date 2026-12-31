@@ -12,6 +12,7 @@ from app.models import (
     ProductionPlan,
     PurchaseOrder,
     Requisition,
+    Role,
     Supplier,
     SupplierMaterial,
     SupplierQuotation,
@@ -33,6 +34,7 @@ from scripts.seed_demo import (
     SUPPLIERS,
     TRANSFERS,
     WAREHOUSES,
+    give_logins,
     seed,
 )
 from scripts.sample_planning import CASES
@@ -406,3 +408,15 @@ def test_the_sample_data_is_complete_and_can_be_run_twice(db):
     assert {code for *_, rows in SUPPLIERS for code, *_ in rows} == {
         code for rows in MATERIALS.values() for code, *_ in rows
     }, "every material needs a supplier, and every offer a material"
+
+
+def test_one_password_signs_in_as_every_role_of_the_sample(db, client):
+    password = "Sahyadri-2026-sample"
+    with db() as session:
+        seed(session)
+        people = give_logins(session, password)
+        every_role = set(session.scalars(select(Role.role_name)))
+    assert {person.role_name for person in people} == every_role - {"Administrator"}
+    for person in people:
+        answer = client.post("/api/auth/login", json={"email": person.email, "password": password})
+        assert (answer.status_code, answer.json()["user"]["name"]) == (200, person.name)

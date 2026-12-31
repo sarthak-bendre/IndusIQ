@@ -10,6 +10,7 @@ import { CAN_VIEW_REPORTS } from '../features/analytics/access.js';
 import { CAN_VIEW_MATERIALS, CAN_VIEW_SUPPLIERS } from '../features/masterdata/access.js';
 import { CAN_VIEW_ORDERS } from '../features/procurement/access.js';
 import { CAN_VIEW_PRODUCTION } from '../features/production/access.js';
+import { useRecord } from '../lib/records.js';
 
 // Without permissions, everyone who is signed in may open it.
 const LINKS = [
@@ -53,6 +54,8 @@ export default function AppLayout() {
   const mayOpen = ({ isPublic, permissions }) => isPublic || (permissions ? can(...permissions) : user);
   const isBackOrForward = useNavigationType() === 'POP';
   const newAlerts = useNewAlerts();
+  // The company of the sample data has "(demo)" in its name, so nobody takes its figures for real ones.
+  const { data: company } = useRecord('/settings/company', { enabled: Boolean(user), staleTime: Infinity });
 
   // Saving a long form happens at its end. The next page must still open at its start. With Back and
   // Forward, the browser itself returns to where the person was.
@@ -63,7 +66,12 @@ export default function AppLayout() {
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[15rem_1fr]">
       <header className="flex flex-wrap items-center justify-between bg-layout text-white md:sticky md:top-0 md:h-dvh md:flex-col md:flex-nowrap md:items-stretch md:justify-start">
-        <p className="wide-heading px-4 py-3 text-xl md:px-6 md:pt-7 md:pb-8 md:text-2xl">IndusIQ</p>
+        <div className="px-4 py-3 md:px-6 md:pt-7 md:pb-8">
+          <p className="wide-heading text-xl md:text-2xl">IndusIQ</p>
+          {user && company?.company_name && (
+            <p className="text-sm break-words text-scribe md:mt-1">{company.company_name}</p>
+          )}
+        </div>
         <nav aria-label="Main" className="order-last w-full overflow-x-auto md:order-none md:flex-1">
           <ul className="flex md:block">
             {LINKS.filter(mayOpen).map(({ to, label }) => (
