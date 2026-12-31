@@ -169,6 +169,29 @@ def spend_by_category(session: Session, period: Period) -> list[Row]:
     return list(session.execute(query))
 
 
+def spend_by_goods(
+    session: Session, period: Period, supplier_ids: Sequence[int] | None, material_ids: Sequence[int] | None
+) -> list[Row]:
+    """What was spent on each material at each supplier. None means all of them."""
+    query = (
+        select(
+            Supplier.name.label("supplier_name"),
+            Material.material_code,
+            Material.material_name,
+            _total(GOODS.spend).label("amount"),
+        )
+        .join(Supplier, Supplier.supplier_id == GOODS.supplier_id)
+        .join(Material, Material.material_id == GOODS.material_id)
+        .where(_arrived_in(period), GOODS.accepted_quantity > 0)
+        .group_by(Supplier.name, Material.material_code, Material.material_name)
+    )
+    if supplier_ids is not None:
+        query = query.where(GOODS.supplier_id.in_(supplier_ids))
+    if material_ids is not None:
+        query = query.where(GOODS.material_id.in_(material_ids))
+    return list(session.execute(query))
+
+
 def inspected_goods(period: Period, filters: PurchaseFilter, *, with_rejected: bool = False) -> Select:
     """One row for each delivered line, the latest first. Lines without anything accepted cost nothing."""
     query = (

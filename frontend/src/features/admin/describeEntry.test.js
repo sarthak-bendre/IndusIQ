@@ -47,3 +47,9 @@ test('lists what changed and leaves out what did not', () => {
   ).toEqual(['reorder level: empty → 50']);
   expect(describeChanges({ before_data: null, after_data: null })).toEqual([]);
 });
+
+test('names the topic of a question to the assistant', () => {
+  const say = (entity_id) => describeEntry({ entity_type: 'assistant', action: 'asked', entity_id });
+  expect(say('late_orders')).toBe('Asked the assistant about late orders');
+  expect(say('other')).toBe('Asked the assistant something it does not answer');
+});

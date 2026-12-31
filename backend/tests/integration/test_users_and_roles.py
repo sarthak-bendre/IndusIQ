@@ -14,7 +14,8 @@ from tests.integration.conftest import PASSWORD
 pytestmark = pytest.mark.integration
 
 PUBLIC = {"/api/health", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout"}
-ANY_USER = {"/api/auth/me", "/api/analytics/dashboard"}
+# Every role starts with the permission to ask the assistant. test_assistant.py checks what each may ask.
+ANY_USER = {"/api/auth/me", "/api/analytics/dashboard", "/api/assistant", "/api/assistant/ask"}
 
 
 def is_report(path):

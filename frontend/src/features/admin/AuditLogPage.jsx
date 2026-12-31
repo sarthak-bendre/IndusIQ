@@ -24,6 +24,7 @@ const TYPES = [
   { value: 'warehouse', label: 'Warehouses' },
   { value: 'supplier', label: 'Suppliers' },
   { value: 'supplier_material', label: 'Supplier prices and terms' },
+  { value: 'assistant', label: 'Questions to the assistant' },
   { value: 'permission', label: 'Refused requests' },
 ];
 

@@ -118,10 +118,15 @@ def list_due(session: Session, user: CurrentUser, page: PageRequest) -> Page[Reo
 
 def get_advice(session: Session, user: CurrentUser, material_id: int) -> ReorderAdvice:
     """The same calculation for one material, whether it is due or not."""
-    found = _advise_all(session, app_settings.get(session), [material_id])
+    found = advise_on(session, user, [material_id])
     if not found:
         raise AppError("not_found", "There is no such material.", status_code=404)
-    return _visible_to(user, found[0])
+    return found[0]
+
+
+def advise_on(session: Session, user: CurrentUser, material_ids: list[int]) -> list[ReorderAdvice]:
+    found = _advise_all(session, app_settings.get(session), material_ids)
+    return [_visible_to(user, advice) for advice in found]
 
 
 def export_due(session: Session, user: CurrentUser) -> str:

@@ -15,6 +15,7 @@ from app.api import (
     analytics,
     app_settings,
     approval_rules,
+    assistant,
     audit,
     auth,
     boms,
@@ -34,25 +35,29 @@ from app.api import (
 from app.core.config import Settings
 from app.core.errors import ErrorResponse, register_error_handlers
 from app.db.session import create_db_engine
+from app.integrations.llm import Llm
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     settings = settings or Settings()
     engine = create_db_engine(settings)
+    llm = Llm(settings)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         yield
+        llm.close()
         engine.dispose()
 
     app = FastAPI(
         title="IndusIQ API",
-        version="0.9.0",
+        version="0.10.0",
         lifespan=lifespan,
         responses={"default": {"model": ErrorResponse, "description": "Any error"}},
     )
     app.state.settings = settings
+    app.state.llm = llm
     # Keep loaded values after a commit, so building the response needs no second query.
     app.state.session_factory = sessionmaker(engine, expire_on_commit=False)
     register_error_handlers(app)
@@ -61,6 +66,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         auth,
         alerts,
         analytics,
+        assistant,
         inventory,
         requisitions,
         purchase_orders,

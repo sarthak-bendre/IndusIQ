@@ -15,6 +15,7 @@ import { CAN_VIEW_PRODUCTION } from '../features/production/access.js';
 const LINKS = [
   { to: '/', label: 'Dashboard' },
   { to: '/alerts', label: 'Alerts', permissions: CAN_GET_ALERTS },
+  { to: '/assistant', label: 'Assistant', permissions: ['assistant.ask'] },
   { to: '/inventory', label: 'Stock', permissions: ['stock.view'] },
   { to: '/production', label: 'Production', permissions: CAN_VIEW_PRODUCTION },
   { to: '/procurement', label: 'Procurement', permissions: CAN_VIEW_ORDERS },

@@ -27,6 +27,7 @@ import ScorecardPage from './features/analytics/ScorecardPage.jsx';
 import ScoresPage from './features/analytics/ScoresPage.jsx';
 import SpendingPage from './features/analytics/SpendingPage.jsx';
 import StockReportPage from './features/analytics/StockReportPage.jsx';
+import AssistantPage from './features/assistant/AssistantPage.jsx';
 import MovementsPage from './features/inventory/MovementsPage.jsx';
 import ReorderPage from './features/inventory/ReorderPage.jsx';
 import StockLayout from './features/inventory/StockLayout.jsx';
@@ -82,6 +83,9 @@ export default function App() {
           <Route path="account" element={<AccountPage />} />
           <Route element={<ProtectedRoute anyOf={CAN_GET_ALERTS} />}>
             <Route path="alerts" element={<AlertsPage />} />
+          </Route>
+          <Route element={<ProtectedRoute anyOf={['assistant.ask']} />}>
+            <Route path="assistant" element={<AssistantPage />} />
           </Route>
           <Route element={<ProtectedRoute anyOf={['stock.view']} />}>
             <Route path="inventory" element={<StockLayout />}>

@@ -33,6 +33,13 @@ class Settings(BaseSettings):
     login_attempt_limit: int = 5
     login_attempt_minutes: int = 15
 
+    # The assistant's language model. Ollama on this PC needs no key and sends nothing anywhere.
+    llm_url: str = "http://127.0.0.1:11434/v1"
+    llm_model: str = "llama3.2:3b"
+    llm_api_key: SecretStr = SecretStr("")
+    # The first question after a while takes longer, because the model has to be loaded.
+    llm_timeout_seconds: float = 60
+
 
 class MigrationSettings(BaseSettings):
     """What Alembic needs. It logs in as the schema owner and grants access to the app user."""

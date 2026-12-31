@@ -108,6 +108,18 @@ def lock_materials(session: Session, material_ids: Collection[int]) -> dict[int,
     return {material.material_id: material for material in found}
 
 
+def materials_with(session: Session, words: Collection[str]) -> list[Material]:
+    """Those that have every word in their code or name."""
+    columns = Material.material_code, Material.material_name
+    query = select(Material).where(*(contains_text(word, *columns) for word in words))
+    return list(session.scalars(query.order_by(Material.material_code)))
+
+
+def suppliers_with(session: Session, words: Collection[str]) -> list[Supplier]:
+    query = select(Supplier).where(*(contains_text(word, Supplier.name) for word in words))
+    return list(session.scalars(query.order_by(func.lower(Supplier.name), Supplier.supplier_id)))
+
+
 def has_suppliers(session: Session, material_id: int) -> bool:
     query = select(SupplierMaterial.supplier_material_id).where(SupplierMaterial.material_id == material_id)
     return session.scalar(query.limit(1)) is not None

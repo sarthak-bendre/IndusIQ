@@ -13,6 +13,10 @@ const SENTENCES = {
   'production_plan reserved': ({ entity_name: name }) => `Reserved stock for ${name}`,
   'production_plan released': ({ entity_name: name }) => `Released the stock of ${name}`,
   'production_plan issued': ({ entity_name: name }) => `Issued materials for ${name}`,
+  'assistant asked': ({ entity_id: topic }) =>
+    topic === 'other'
+      ? 'Asked the assistant something it does not answer'
+      : `Asked the assistant about ${topic.replaceAll('_', ' ')}`,
   'permission denied': ({ entity_id: code }) => `Refused: needs ${code}`,
 };
 const VERBS = {
