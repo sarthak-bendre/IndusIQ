@@ -60,11 +60,15 @@ def search(session: Session, page: PageRequest, filters: OrderFilter) -> tuple[l
     elif filters.status is not None:
         query = query.where(PurchaseOrder.status == filters.status)
     if filters.late:
-        query = query.where(PurchaseOrder.status.in_(OPEN), PurchaseOrder.expected_date < utc_now().date())
+        query = query.where(*is_late())
     if filters.requisition_id is not None:
         query = query.where(PurchaseOrder.requisition_id == filters.requisition_id)
     columns = {"created_at": PurchaseOrder.po_id, "expected_date": PurchaseOrder.expected_date}
     return fetch_page(session, query, page, filters.sort, columns)
+
+
+def is_late() -> tuple:
+    return PurchaseOrder.status.in_(OPEN), PurchaseOrder.expected_date < utc_now().date()
 
 
 def _matches(text: str):

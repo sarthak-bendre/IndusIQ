@@ -54,6 +54,24 @@ export const VIEWER = {
   permissions: ['spend.view'],
 };
 
+export const SETTINGS = {
+  company_name: null,
+  company_address: null,
+  over_receipt_percent: '0',
+  score_weight_delivery: '35',
+  score_weight_quality: '30',
+  score_weight_cost: '20',
+  score_weight_reliability: '15',
+  usage_days: 90,
+  order_days: 30,
+  slow_days: 90,
+  excess_days: 180,
+  price_increase_percent: '10',
+};
+
+/** One page of a list. */
+export const page = (...items) => [200, { items, total: items.length, page: 1, page_size: 25 }];
+
 export function openApp(path) {
   return render(
     createElement(

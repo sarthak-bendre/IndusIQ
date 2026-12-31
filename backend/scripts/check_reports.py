@@ -21,14 +21,16 @@ from sqlalchemy.orm import Session
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # Makes "app" importable.
 
 from app.core.config import Settings
-from app.core.dates import first_of_month, start_of
+from app.core.dates import company_today, first_of_month, start_of
 from app.core.errors import first_line
 from app.core.permissions import PermissionCode
 from app.db.session import create_db_engine
 from app.db.types import UtcDateTime
 from app.schemas.analytics import Period, usual_period
 from app.schemas.auth import CurrentUser
-from app.services import analytics, supplier_scores
+from app.schemas.common import PageRequest
+from app.schemas.planning import IdleFilter
+from app.services import analytics, app_settings, price_changes, slow_stock, supplier_scores
 
 EVERYTHING = CurrentUser(
     user_id=0, name="Check", email="", role_name="", permissions=[code.value for code in PermissionCode]
@@ -67,16 +69,96 @@ STOCK_AT = """
     ) s JOIN materials m ON m.material_id = s.material_id
 """
 
+SETTING = "(SELECT TO_NUMBER(setting_value) FROM app_settings WHERE setting_name = '{name}')"
+# Each material as it is today: its stock, its use, and what suppliers and plans will change. The lead time
+# is that of the supplier who got the last order for it or, without one, of the cheapest.
+MATERIALS = f"""
+    SELECT m.*, LEAST({SETTING.format(name="usage_days")}, GREATEST(30, :today - first_day)) AS days,
+           CASE WHEN m.unit IN ('pcs', 'set') THEN 0 ELSE 3 END AS places,
+           on_hand + incoming - needed AS projected
+    FROM (
+        SELECT m.*,
+            (SELECT COALESCE(SUM(i.quantity_on_hand), 0) FROM inventory i
+             WHERE i.material_id = m.material_id) AS on_hand,
+            (SELECT COALESCE(SUM(-s.quantity), 0) FROM stock_movements s
+             WHERE s.material_id = m.material_id AND s.movement_type = 'issue'
+               AND s.created_at >= :usage_moment) AS used,
+            (SELECT COALESCE(TRUNC(CAST(MIN(s.created_at) AS DATE) + 5.5 / 24), DATE '1900-01-01')
+             FROM stock_movements s WHERE s.material_id = m.material_id) AS first_day,
+            (SELECT TRUNC(CAST(MAX(s.created_at) AS DATE) + 5.5 / 24)
+             FROM stock_movements s
+             WHERE s.material_id = m.material_id AND s.movement_type = 'issue') AS last_day,
+            -- The oldest arrival that later ones do not fully account for. The oldest goods leave first.
+            (SELECT TRUNC(CAST(MIN(a.created_at) AS DATE) + 5.5 / 24) FROM stock_movements a
+             WHERE a.material_id = m.material_id AND a.movement_type IN ('receipt', 'adjustment')
+               AND a.quantity > 0
+               AND (SELECT SUM(i.quantity_on_hand) FROM inventory i WHERE i.material_id = m.material_id) >
+                   (SELECT COALESCE(SUM(b.quantity), 0) FROM stock_movements b
+                    WHERE b.material_id = m.material_id AND b.movement_type IN ('receipt', 'adjustment')
+                      AND b.quantity > 0 AND (b.created_at > a.created_at
+                          OR (b.created_at = a.created_at AND b.movement_id > a.movement_id)))) AS oldest_day,
+            (SELECT COALESCE(SUM(GREATEST(0, l.quantity -
+                 (SELECT COALESCE(SUM(q.accepted_quantity), 0) FROM quality_inspections q
+                  JOIN goods_receipt_items i ON i.receipt_item_id = q.receipt_item_id
+                  WHERE i.po_item_id = l.po_item_id))), 0)
+             FROM po_items l JOIN purchase_orders o ON o.po_id = l.po_id
+             WHERE l.material_id = m.material_id AND o.status IN ('sent', 'partially_received')) AS incoming,
+            (SELECT COALESCE(SUM(r.gross_quantity - r.issued_quantity), 0) FROM material_requirements r
+             JOIN production_plans p ON p.plan_id = r.plan_id
+             WHERE r.material_id = m.material_id AND p.status IN ('confirmed', 'in_progress')
+               AND r.gross_quantity > r.issued_quantity) AS needed,
+            (SELECT COALESCE(MIN(lead_time_days) KEEP (DENSE_RANK FIRST ORDER BY
+                 (SELECT MAX(o.sent_at) FROM purchase_orders o JOIN po_items l ON l.po_id = o.po_id
+                  WHERE o.supplier_id = f.supplier_id AND l.material_id = f.material_id
+                    AND o.status NOT IN ('draft', 'cancelled')) DESC NULLS LAST, f.unit_price, s.name), 0)
+             FROM supplier_materials f JOIN suppliers s ON s.supplier_id = f.supplier_id
+             WHERE f.material_id = m.material_id AND f.is_active AND s.is_active) AS lead_time
+        FROM materials m
+    ) m
+"""
+ROUNDED_UP = "CEIL(({}) * POWER(10, places)) / POWER(10, places)"
+USED_IN = "used * " + SETTING + " / days"
+REORDER_POINTS = f"""
+    SELECT m.*, {ROUNDED_UP.format(USED_IN.format(name="order_days"))} AS one_order,
+           COALESCE(reorder_level,
+                    {ROUNDED_UP.format("used * lead_time / days + safety_stock")}) AS reorder_point
+    FROM ({MATERIALS}) m
+"""
+EXCESS = f"""
+    SELECT m.*, CASE WHEN :today - first_day < 30 THEN 0 ELSE GREATEST(0, on_hand - needed -
+           CASE WHEN is_active THEN GREATEST(safety_stock, COALESCE(reorder_level, 0))
+               + {ROUNDED_UP.format(USED_IN.format(name="excess_days"))} ELSE 0 END) END AS excess
+    FROM ({MATERIALS}) m WHERE on_hand > 0
+"""
+# Each line of a sent order with the last order for the same material before it.
+PRICES = """
+    SELECT l.quantity, l.unit_price, o.sent_at, o.status,
+           (SELECT MAX(e.unit_price) KEEP (DENSE_RANK LAST ORDER BY p.sent_at, p.po_id)
+            FROM po_items e JOIN purchase_orders p ON p.po_id = e.po_id
+            WHERE e.material_id = l.material_id AND p.status NOT IN ('draft', 'cancelled')
+              AND (p.sent_at < o.sent_at OR (p.sent_at = o.sent_at AND p.po_id < o.po_id))) AS last_price
+    FROM po_items l JOIN purchase_orders o ON o.po_id = l.po_id
+    WHERE o.status NOT IN ('draft', 'cancelled')
+"""
+INCREASES = f"""
+    FROM ({PRICES}) d WHERE sent_at >= :first_moment AND sent_at < :last_moment
+      AND ROUND(100 * (unit_price - last_price) / last_price, 1)
+          >= {SETTING.format(name="price_increase_percent")}
+"""
+
 DASHBOARD = {
     "Stock value now": """
         SELECT SUM(ROUND(i.quantity_on_hand * m.standard_cost, 4))
         FROM inventory i JOIN materials m ON m.material_id = i.material_id""",
-    "Materials low in stock": """
-        SELECT COUNT(*) FROM materials m
-        WHERE m.is_active AND COALESCE(m.reorder_level, m.safety_stock) > 0
-          AND COALESCE(m.reorder_level, m.safety_stock) >=
-              (SELECT COALESCE(SUM(i.quantity_on_hand - i.quantity_reserved), 0)
-               FROM inventory i WHERE i.material_id = m.material_id)""",
+    "Materials to reorder": f"""
+        SELECT COUNT(*) FROM ({REORDER_POINTS}) d
+        WHERE is_active AND projected <= reorder_point AND projected < reorder_point + one_order""",
+    "Value of excess stock": f"""
+        SELECT SUM(ROUND(excess * standard_cost, 4)) FROM ({EXCESS}) d""",
+    "Materials with excess stock": f"SELECT COUNT(*) FROM ({EXCESS}) d WHERE excess > 0",
+    "Materials with slow stock": f"""
+        SELECT COUNT(*) FROM ({EXCESS}) d
+        WHERE :today - GREATEST(oldest_day, COALESCE(last_day, oldest_day)) >= {SETTING.format(name="slow_days")}""",
     "Open orders": """
         SELECT COUNT(*) FROM purchase_orders WHERE status IN ('sent', 'partially_received')""",
     "Late orders": """
@@ -97,6 +179,8 @@ REPORTS = {
     "Paid above standard cost": f"""
         SELECT SUM(ROUND(q.accepted_quantity * l.unit_price, 4)
                    - ROUND(q.accepted_quantity * m.standard_cost, 4)) {GOODS} AND m.standard_cost > 0""",
+    "Price increases": f"SELECT COUNT(*) {INCREASES}",
+    "Extra cost of price increases": f"SELECT SUM(ROUND(quantity * (unit_price - last_price), 4)) {INCREASES}",
     "Orders due": f"SELECT COUNT(*) FROM ({DUE_ORDERS}) d WHERE {JUDGED}",
     "Orders on time": f"SELECT COUNT(*) FROM ({DUE_ORDERS}) d WHERE {JUDGED} AND missing_in_time = 0",
 }
@@ -140,14 +224,21 @@ def compare(session: Session, period: Period) -> Iterator[Result]:
     stock = analytics.get_inventory_report(session, period)
     spending = analytics.get_procurement_report(session, period)
     scores = supplier_scores.list_scores(session, period)
-    days = {"first_day": period.from_date, "last_day": period.to_date}
+    one_row = PageRequest(page=1, page_size=1)
+    idle = slow_stock.get_report(session, EVERYTHING, IdleFilter(), one_row)
+    increases = price_changes.list_increases(session, period, one_row)
+    days = {"first_day": period.from_date, "last_day": period.to_date, "today": company_today()}
     moments = {
         "first_moment": start_of(period.from_date),
         "last_moment": start_of(period.to_date + timedelta(days=1)),
+        "usage_moment": start_of(company_today() - timedelta(days=app_settings.get(session).usage_days)),
     }
     app = {
         "Stock value now": dashboard.stock_value,
-        "Materials low in stock": dashboard.low_stock,
+        "Materials to reorder": dashboard.to_reorder,
+        "Value of excess stock": dashboard.excess_value,
+        "Materials with excess stock": idle.excess_count,
+        "Materials with slow stock": idle.slow_count,
         "Open orders": dashboard.open_orders,
         "Late orders": dashboard.late_orders,
         "Deliveries to inspect": dashboard.to_inspect,
@@ -157,6 +248,8 @@ def compare(session: Session, period: Period) -> Iterator[Result]:
         "Spending": spending.spend,
         "Orders with accepted goods": spending.order_count,
         "Paid above standard cost": spending.price_variance,
+        "Price increases": increases.total,
+        "Extra cost of price increases": increases.extra_cost,
         "Orders due": sum(supplier.orders_due for supplier in scores.suppliers),
         "Orders on time": sum(supplier.orders_on_time for supplier in scores.suppliers),
     }

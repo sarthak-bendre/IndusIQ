@@ -10,15 +10,25 @@ import RolesPage from './features/admin/RolesPage.jsx';
 import SettingsPage from './features/admin/SettingsPage.jsx';
 import UsersPage from './features/admin/UsersPage.jsx';
 import ApprovalRulesPage from './features/admin/ApprovalRulesPage.jsx';
-import { CAN_VIEW_REPORTS, CAN_VIEW_SCORES, CAN_VIEW_SPEND } from './features/analytics/access.js';
+import { CAN_GET_ALERTS } from './features/alerts/access.js';
+import AlertsPage from './features/alerts/AlertsPage.jsx';
+import {
+  CAN_VIEW_IDLE_STOCK,
+  CAN_VIEW_PRICE_INCREASES,
+  CAN_VIEW_REPORTS,
+  CAN_VIEW_SCORES,
+  CAN_VIEW_SPEND,
+} from './features/analytics/access.js';
 import AnalyticsLayout, { AnalyticsStart } from './features/analytics/AnalyticsLayout.jsx';
 import DashboardPage from './features/analytics/DashboardPage.jsx';
+import IdleStockPage from './features/analytics/IdleStockPage.jsx';
+import PriceIncreasesPage from './features/analytics/PriceIncreasesPage.jsx';
 import ScorecardPage from './features/analytics/ScorecardPage.jsx';
 import ScoresPage from './features/analytics/ScoresPage.jsx';
 import SpendingPage from './features/analytics/SpendingPage.jsx';
 import StockReportPage from './features/analytics/StockReportPage.jsx';
-import LowStockPage from './features/inventory/LowStockPage.jsx';
 import MovementsPage from './features/inventory/MovementsPage.jsx';
+import ReorderPage from './features/inventory/ReorderPage.jsx';
 import StockLayout from './features/inventory/StockLayout.jsx';
 import StockPage from './features/inventory/StockPage.jsx';
 import { CAN_VIEW_MATERIALS, CAN_VIEW_SUPPLIERS } from './features/masterdata/access.js';
@@ -70,10 +80,13 @@ export default function App() {
         <Route element={<ProtectedRoute />}>
           <Route index element={<DashboardPage />} />
           <Route path="account" element={<AccountPage />} />
+          <Route element={<ProtectedRoute anyOf={CAN_GET_ALERTS} />}>
+            <Route path="alerts" element={<AlertsPage />} />
+          </Route>
           <Route element={<ProtectedRoute anyOf={['stock.view']} />}>
             <Route path="inventory" element={<StockLayout />}>
               <Route index element={<StockPage />} />
-              <Route path="low" element={<LowStockPage />} />
+              <Route path="reorder" element={<ReorderPage />} />
               <Route path="movements" element={<MovementsPage />} />
             </Route>
           </Route>
@@ -141,6 +154,12 @@ export default function App() {
               <Route element={<ProtectedRoute anyOf={CAN_VIEW_SPEND} />}>
                 <Route path="stock" element={<StockReportPage />} />
                 <Route path="spending" element={<SpendingPage />} />
+              </Route>
+              <Route element={<ProtectedRoute anyOf={CAN_VIEW_IDLE_STOCK} />}>
+                <Route path="idle-stock" element={<IdleStockPage />} />
+              </Route>
+              <Route element={<ProtectedRoute anyOf={CAN_VIEW_PRICE_INCREASES} />}>
+                <Route path="prices" element={<PriceIncreasesPage />} />
               </Route>
               <Route element={<ProtectedRoute anyOf={CAN_VIEW_SCORES} />}>
                 <Route path="suppliers" element={<ScoresPage />} />

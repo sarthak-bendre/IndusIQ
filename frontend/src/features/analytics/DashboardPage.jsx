@@ -39,10 +39,10 @@ const WORK = [
     tone: 'bad',
   },
   {
-    name: 'low_stock',
-    label: 'Materials low in stock',
-    note: 'Down to the safety stock or the reorder level',
-    to: '/inventory/low',
+    name: 'to_reorder',
+    label: 'Materials to reorder',
+    note: 'Down to their reorder point',
+    to: '/inventory/reorder',
     tone: 'waiting',
   },
   {
@@ -93,7 +93,7 @@ function Figures({ data, role }) {
         </KpiBoard>
       )}
       {(seesSpend || seesScores) && (
-        <KpiBoard label="Money and suppliers">
+        <KpiBoard label="Money and suppliers" isTwoWide={seesSpend && seesScores}>
           {seesSpend && (
             <>
               <KpiCard
@@ -101,6 +101,12 @@ function Figures({ data, role }) {
                 value={formatRupees(data.stock_value)}
                 note="Everything in stock, at standard cost"
                 to="/analytics/stock"
+              />
+              <KpiCard
+                label="Excess stock"
+                value={formatRupees(data.excess_value)}
+                note="The part of the stock value that nobody needs"
+                to="/analytics/idle-stock?show=excess"
               />
               <KpiCard
                 label="Spent this month"

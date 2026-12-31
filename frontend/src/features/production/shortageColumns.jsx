@@ -1,8 +1,5 @@
-import { useLocation, useNavigate } from 'react-router';
-
-import { useAuth } from '../../auth/authContext.js';
 import StatusBadge from '../../components/StatusBadge.jsx';
-import { dayBefore, formatQuantity, today } from '../../lib/format.js';
+import { formatQuantity } from '../../lib/format.js';
 import MaterialName from '../masterdata/MaterialName.jsx';
 
 export const MATERIAL = {
@@ -62,33 +59,3 @@ function Short({ item, name, tone }) {
 
 /** Whether a requisition should ask for more of this material. */
 export const isWanted = (item) => Number(item.to_request_quantity) > 0;
-
-/**
- * Gives a function that opens a new requisition, already filled in: request({ justification, start, items }).
- * Gives null to people who may not write one.
- */
-export function useRequest() {
-  const { can } = useAuth();
-  const navigate = useNavigate();
-  const { pathname } = useLocation();
-  if (!can('requisition.create')) return null;
-
-  return ({ justification, start, items }) => {
-    // A delivery counts for a plan only if it arrives before the day on which production starts.
-    const wantedDay = dayBefore(start);
-    navigate('/procurement/requisitions/new', {
-      state: {
-        justification,
-        needed_by: wantedDay < today() ? today() : wantedDay,
-        items: items.map((item) => ({
-          material_id: item.material_id,
-          material_code: item.material_code,
-          material_name: item.material_name,
-          unit: item.unit,
-          quantity: item.to_request_quantity,
-        })),
-        cancelTo: pathname,
-      },
-    });
-  };
-}

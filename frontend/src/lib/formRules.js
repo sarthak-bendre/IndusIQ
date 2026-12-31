@@ -44,6 +44,15 @@ export const leadTime = z
   .transform(Number)
   .refine((days) => days <= 730, 'Enter 730 days or less');
 
+/** Whole days, as a number. */
+export const days = (least, most) =>
+  z
+    .string()
+    .trim()
+    .regex(/^\d{1,4}$/, 'Enter whole days, such as 30')
+    .transform(Number)
+    .refine((count) => count >= least && count <= most, `Enter ${least} to ${most} days`);
+
 /** For superRefine on a list of lines: each material at most once. */
 export function listedOnce(items, context) {
   items.forEach(({ material_id: id }, index) => {

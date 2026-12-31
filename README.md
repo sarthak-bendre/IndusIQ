@@ -7,12 +7,13 @@ become purchase requests, and inspected deliveries update stock.
 **Stack:** React, FastAPI, Oracle AI Database 26ai Free, Docker.
 
 **Status:** Phases 0 (setup), 1 (app skeleton), 2 (login and roles), 3 (master data), 4 (stock), 5
-(requisitions and approvals), 6 (purchase orders and deliveries), 7 (production plans and shortages) and
-8 (dashboard and supplier scores) of the 0 to 12 roadmap are complete. People can sign in and, depending
+(requisitions and approvals), 6 (purchase orders and deliveries), 7 (production plans and shortages), 8
+(dashboard and supplier scores) and 9 (alerts and reorder suggestions) of the 0 to 12 roadmap are complete. People can sign in and, depending
 on their role, manage users, materials, warehouses and suppliers, receive, issue, transfer and count
 stock, plan production and see what is short for it, raise and approve requisitions, order what was
 approved, inspect what arrives, and see what the stock is worth, what was spent and how well each
-supplier delivers. Alerts and reorder suggestions come next.
+supplier delivers. IndusIQ points out what is short, late, waiting or more expensive, says when and how
+much to reorder, and finds stock that nobody needs. The AI assistant comes next.
 
 ## Set up on Windows
 
@@ -84,6 +85,6 @@ Run these from the project folder.
 | `backend/scripts/` | Database setup and checks, creating an administrator, and sample data |
 | `backend/tests/` | `unit` needs nothing running; `integration` needs Oracle |
 | `database/startup/` | Script the Oracle container runs when it starts |
-| `docs/phases/` | One guide per phase: [0, setup](docs/phases/phase-00-setup.md), [1, app skeleton](docs/phases/phase-01-app-skeleton.md), [2, login and roles](docs/phases/phase-02-login-and-roles.md), [3, master data](docs/phases/phase-03-master-data.md), [4, stock](docs/phases/phase-04-stock.md), [5, requisitions and approvals](docs/phases/phase-05-requisitions.md), [6, purchase orders and deliveries](docs/phases/phase-06-orders-and-deliveries.md), [7, production plans and shortages](docs/phases/phase-07-production.md) and [8, dashboard and supplier scores](docs/phases/phase-08-dashboard-and-reports.md) |
+| `docs/phases/` | One guide per phase: [0, setup](docs/phases/phase-00-setup.md), [1, app skeleton](docs/phases/phase-01-app-skeleton.md), [2, login and roles](docs/phases/phase-02-login-and-roles.md), [3, master data](docs/phases/phase-03-master-data.md), [4, stock](docs/phases/phase-04-stock.md), [5, requisitions and approvals](docs/phases/phase-05-requisitions.md), [6, purchase orders and deliveries](docs/phases/phase-06-orders-and-deliveries.md), [7, production plans and shortages](docs/phases/phase-07-production.md), [8, dashboard and supplier scores](docs/phases/phase-08-dashboard-and-reports.md) and [9, alerts and reorder suggestions](docs/phases/phase-09-alerts-and-reorder.md) |
 | `frontend/src/` | React app, with one folder per business feature |
 | `scripts/` | Checks for the development PC |

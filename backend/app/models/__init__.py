@@ -1,6 +1,7 @@
 """Import every model here, so Alembic and the ORM know all the tables."""
 
 from app.models.access import Permission, RefreshToken, Role, User, role_permissions
+from app.models.alerts import Alert, AlertCheck, AlertView
 from app.models.app_settings import AppSetting
 from app.models.audit import AuditLog
 from app.models.inventory import IdempotencyKey, Inventory, StockMovement
@@ -29,6 +30,9 @@ from app.models.production import (
 )
 
 __all__ = [
+    "Alert",
+    "AlertCheck",
+    "AlertView",
     "AppSetting",
     "Approval",
     "ApprovalRule",

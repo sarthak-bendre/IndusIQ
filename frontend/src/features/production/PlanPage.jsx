@@ -9,6 +9,7 @@ import Table from '../../components/Table.jsx';
 import { formatDate, formatDateTime, formatQuantity } from '../../lib/format.js';
 import { useList, useRecord } from '../../lib/records.js';
 import { CAN_VIEW_ORDERS } from '../procurement/access.js';
+import { useRequest } from '../procurement/useRequest.js';
 import {
   CancelPlanDialog,
   CompleteDialog,
@@ -17,7 +18,7 @@ import {
   ReserveDialog,
   StartDialog,
 } from './planDialogs.jsx';
-import { amount, isWanted, MATERIAL, shortColumns, Small, useRequest } from './shortageColumns.jsx';
+import { amount, isWanted, MATERIAL, shortColumns, Small } from './shortageColumns.jsx';
 import { PLAN_STATUSES, PlanStatus } from './status.jsx';
 
 export default function PlanPage() {

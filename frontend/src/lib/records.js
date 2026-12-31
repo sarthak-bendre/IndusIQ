@@ -22,7 +22,7 @@ function useGet(path, params, options) {
 export const useList = (path, params, options) =>
   useGet(path, params, { placeholderData: keepPreviousData, ...options });
 
-export const useRecord = (path) => useGet(path);
+export const useRecord = (path, options) => useGet(path, undefined, options);
 
 /** Run a change to any record, then reload them all. */
 export const useRecordChange = (mutationFn) => useChange(mutationFn, KEY);

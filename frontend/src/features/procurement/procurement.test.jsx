@@ -3,7 +3,7 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { endSession } from '../../api/client.js';
-import { ADMIN, error, fakeApi, openApp, session } from '../../test/fakeApi.js';
+import { ADMIN, error, fakeApi, openApp, page, session } from '../../test/fakeApi.js';
 
 const person = (name, role, permissions) => ({
   user_id: 9,
@@ -99,7 +99,6 @@ const OFFER = {
   is_active: true,
 };
 const MATERIAL = { material_id: 3, material_code: 'BRG-6205', material_name: 'Ball bearing 6205', unit: 'pcs' };
-const page = (...items) => [200, { items, total: items.length, page: 1, page_size: 25 }];
 
 const api = (user, requisition, changes) =>
   fakeApi({
@@ -350,4 +349,29 @@ test('the administrator changes a limit', async () => {
       { role_id: 6, above_value: '50000' },
     ],
   });
+});
+
+test('whoever approves sees what the material cost the last time', async () => {
+  const last = {
+    po_id: 39,
+    number: 'PO-0039',
+    supplier_name: 'Koyna Seals',
+    sent_at: '2026-11-02T06:00:00Z',
+    unit_price: '150',
+  };
+  const dearer = { ...ITEM, last_order: last, price_increase_percent: '20', is_price_increase: true };
+  const cheaper = {
+    ...ITEM,
+    req_item_id: 12,
+    material_code: 'BRG-6305',
+    last_order: { ...last, unit_price: '190', number: 'PO-0035' },
+    price_increase_percent: '-5.3',
+    is_price_increase: false,
+  };
+  api(MANAGER, { ...DRAFT, status: 'submitted', items: [dearer, cheaper] });
+  openApp('/procurement/requisitions/5');
+  expect(await screen.findByText('20% more than the last time')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'PO-0039' })).toHaveAttribute('href', '/procurement/orders/39');
+  expect(screen.getByText(/Last order ₹190.00/)).toBeInTheDocument();
+  expect(screen.getAllByText(/more than the last time/)).toHaveLength(1);
 });

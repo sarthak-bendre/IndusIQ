@@ -19,7 +19,8 @@ ANY_USER = {"/api/auth/me", "/api/analytics/dashboard"}
 
 def is_report(path):
     """What a Management Viewer is there for: the reports and the supplier scores."""
-    return path.startswith("/api/analytics/") or "/performance" in path
+    is_for_buyers = path.startswith(("/api/analytics/reorder", "/api/analytics/price-increases"))
+    return (path.startswith("/api/analytics/") and not is_for_buyers) or "/performance" in path
 
 
 @pytest.fixture

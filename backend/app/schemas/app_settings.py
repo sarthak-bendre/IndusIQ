@@ -21,3 +21,13 @@ class AppSettings(BaseModel):
     score_weight_quality: Weight = Decimal(30)
     score_weight_cost: Weight = Decimal(20)
     score_weight_reliability: Weight = Decimal(15)
+    # The planning periods, in days.
+    usage_days: Annotated[int, Field(ge=7, le=365)] = Field(90, description="For the average use")
+    order_days: Annotated[int, Field(ge=1, le=365)] = Field(30, description="How long an order should last")
+    slow_days: Annotated[int, Field(ge=7, le=1095)] = Field(90, description="Unused for so long, it is slow")
+    excess_days: Annotated[int, Field(ge=7, le=1095)] = Field(
+        180, description="Stock that would last longer than this is in excess"
+    )
+    price_increase_percent: Annotated[Decimal, Field(gt=0, le=1000, decimal_places=2), AsText] = Field(
+        Decimal(10), description="A price that rose by this much since the last order is pointed out"
+    )

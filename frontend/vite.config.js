@@ -29,7 +29,8 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       globals: true,
       setupFiles: './src/setupTests.js',
-      testTimeout: 20000,
+      // The first test with a chart loads the chart library, which takes a while on a busy PC.
+      testTimeout: 60000,
     },
   };
 });

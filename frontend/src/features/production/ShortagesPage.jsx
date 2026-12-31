@@ -6,7 +6,8 @@ import StatusBadge from '../../components/StatusBadge.jsx';
 import { formatDate, formatQuantity } from '../../lib/format.js';
 import { useList } from '../../lib/records.js';
 import { useUrlFilters } from '../../lib/useUrlFilters.js';
-import { amount, isWanted, MATERIAL, shortColumns, useRequest } from './shortageColumns.jsx';
+import { useRequest } from '../procurement/useRequest.js';
+import { amount, isWanted, MATERIAL, shortColumns } from './shortageColumns.jsx';
 
 const SHORT_FROM = {
   header: 'Short from',

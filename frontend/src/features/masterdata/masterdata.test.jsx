@@ -3,7 +3,7 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { endSession } from '../../api/client.js';
-import { error, fakeApi, openApp, session } from '../../test/fakeApi.js';
+import { error, fakeApi, openApp, page, session } from '../../test/fakeApi.js';
 
 const person = (role, permissions) => ({ user_id: 9, name: 'Sneha Pawar', email: 'sneha@example.com', role_name: role, permissions });
 const ADMIN = person('Administrator', ['system.manage', 'material.manage', 'supplier.manage', 'stock.view']);
@@ -38,7 +38,6 @@ const OFFER = {
   pack_size: '10',
   is_active: true,
 };
-const page = (...items) => [200, { items, total: items.length, page: 1, page_size: 25 }];
 
 const api = (user, changes) =>
   fakeApi({

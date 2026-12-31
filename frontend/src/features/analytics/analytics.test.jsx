@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 
 import { endSession } from '../../api/client.js';
 import { today } from '../../lib/format.js';
-import { ADMIN, error, fakeApi, openApp, session } from '../../test/fakeApi.js';
+import { ADMIN, error, fakeApi, openApp, page, session, SETTINGS } from '../../test/fakeApi.js';
 
 const person = (role, permissions) => ({
   user_id: 9,
@@ -32,10 +32,11 @@ const NOTHING = {
   to_approve: null,
   to_inspect: null,
   shortages: null,
-  low_stock: null,
+  to_reorder: null,
   late_orders: null,
   open_orders: null,
   stock_value: null,
+  excess_value: null,
   month_spend: null,
   spend_by_month: null,
   orders_due: null,
@@ -44,6 +45,7 @@ const NOTHING = {
 };
 const MONEY = {
   stock_value: '1677490.70',
+  excess_value: '148000.00',
   month_spend: '86400.00',
   spend_by_month: [
     { month: '2026-11-01', amount: '352000.00' },
@@ -111,7 +113,77 @@ const SPENDING = {
   ],
   by_category: Array.from({ length: 11 }, (_, index) => ({ name: `Category ${index}`, amount: `${1100 - index}` })),
 };
-const page = (...items) => [200, { items, total: items.length, page: 1, page_size: 25 }];
+const GEARBOX = {
+  material_id: 21,
+  material_code: 'SPR-GBX-01',
+  material_name: 'Gearbox for the yard crane',
+  unit: 'pcs',
+  category: 'Spare parts',
+  on_hand_quantity: '1',
+  oldest_on: '2026-03-05',
+  last_used_on: null,
+  used_quantity: '0',
+  days_counted: 90,
+  is_slow: true,
+  kept_quantity: '1',
+  excess_quantity: '0',
+  stock_value: '68000.00',
+  excess_value: '0.00',
+};
+const STUDS = {
+  ...GEARBOX,
+  material_id: 22,
+  material_code: 'FST-M16-90',
+  material_name: 'Stud M16 x 90',
+  category: 'Fasteners',
+  on_hand_quantity: '5000',
+  oldest_on: '2026-10-20',
+  last_used_on: '2026-12-22',
+  is_slow: false,
+  kept_quantity: '1000',
+  excess_quantity: '4000',
+  stock_value: '120000.00',
+  excess_value: '96000.00',
+};
+const IDLE = {
+  ...page(GEARBOX, STUDS)[1],
+  slow_count: 1,
+  excess_count: 1,
+  slow_days: 90,
+  excess_days: 180,
+  slow_value: '68000.00',
+  excess_value: '96000.00',
+  by_age: [
+    { from_days: 0, to_days: 30, value: '310000.00' },
+    { from_days: 31, to_days: 90, value: '120000.00' },
+    { from_days: 91, to_days: 180, value: '9000.00' },
+    { from_days: 181, to_days: null, value: '68000.00' },
+  ],
+};
+const SEAL = {
+  po_item_id: 71,
+  po_id: 44,
+  number: 'PO-0044',
+  sent_at: '2026-12-18T06:00:00Z',
+  supplier_id: 9,
+  supplier_name: 'Shivneri Seals',
+  material_id: 14,
+  material_code: 'SEA-MEC-40',
+  material_name: 'Mechanical seal 40 mm',
+  unit: 'pcs',
+  quantity: '30',
+  unit_price: '2450',
+  increase_percent: '22.5',
+  extra_cost: '13500.00',
+  last_order: {
+    po_id: 39,
+    number: 'PO-0039',
+    supplier_name: 'Koyna Seals',
+    sent_at: '2026-11-02T06:00:00Z',
+    unit_price: '2000',
+  },
+};
+const INCREASES = { ...page(SEAL)[1], limit_percent: '10', extra_cost: '13500.00' };
 
 const api = (user, changes) =>
   fakeApi({
@@ -120,6 +192,8 @@ const api = (user, changes) =>
     'GET /analytics/procurement': [200, SPENDING],
     'GET /analytics/procurement/purchases': page(LINE),
     'GET /analytics/suppliers': [200, SCORES],
+    'GET /analytics/excess-stock': [200, IDLE],
+    'GET /analytics/price-increases': [200, INCREASES],
     'GET /suppliers/4/performance': [200, { ...DATES, ...SAHYADRI, weights: WEIGHTS, orders_needed: 3 }],
     'GET /suppliers/4/performance/orders': page(),
     'GET /suppliers/4/performance/goods': page(LINE),
@@ -139,7 +213,7 @@ afterEach(() => {
 // The dashboard
 
 test('each card shows a number and leads to the list it was counted from', async () => {
-  const work = { to_approve: 2, to_inspect: 0, shortages: 4, low_stock: 7, late_orders: 1, open_orders: 5 };
+  const work = { to_approve: 2, to_inspect: 0, shortages: 4, to_reorder: 7, late_orders: 1, open_orders: 5 };
   api(FINANCE, { 'GET /analytics/dashboard': [200, { ...NOTHING, ...MONEY, ...work }] });
   openApp('/');
   const links = {
@@ -147,9 +221,10 @@ test('each card shows a number and leads to the list it was counted from', async
     'Deliveries to inspect': [0, '/procurement/deliveries?status=pending_inspection'],
     'Material shortages': [4, '/production/shortages'],
     'Late orders': [1, '/procurement/orders?late=true'],
-    'Materials low in stock': [7, '/inventory/low'],
+    'Materials to reorder': [7, '/inventory/reorder'],
     'Open orders': [5, '/procurement/orders?status=open'],
     'Stock value': ['₹16,77,491', '/analytics/stock'],
+    'Excess stock': ['₹1,48,000', '/analytics/idle-stock?show=excess'],
     'Spent this month': ['₹86,400', '/analytics/spending?from=2026-12-01&to=2026-12-30'],
     'Orders delivered on time': ['72.2%', '/analytics/suppliers?from=2026-07-01&to=2026-12-30'],
   };
@@ -164,16 +239,19 @@ test('each card shows a number and leads to the list it was counted from', async
   expect(within(screen.getByRole('region', { name: 'Spending by month' })).getByText('₹3,52,000.00')).toBeVisible();
 });
 
-test('a store keeper gets only the work, and no reports', async () => {
+test('a store keeper gets only the work, and no report about money', async () => {
   const requests = api(STORE, {
-    'GET /analytics/dashboard': [200, { ...NOTHING, to_inspect: 1, low_stock: 7 }],
+    'GET /analytics/dashboard': [200, { ...NOTHING, to_inspect: 1, to_reorder: 7 }],
   });
   openApp('/');
   const work = await screen.findByRole('list', { name: 'What needs attention' });
   expect(within(work).getAllByRole('link')).toHaveLength(2);
   expect(screen.queryByRole('list', { name: 'Money and suppliers' })).not.toBeInTheDocument();
   expect(screen.queryByText('Spending by month')).not.toBeInTheDocument();
-  expect(screen.queryByRole('link', { name: 'Reports' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('link', { name: 'Reports' }));
+  await heading('Slow and excess stock');
+  // One report needs no tabs.
+  expect(screen.queryByRole('navigation', { name: 'Reports' })).not.toBeInTheDocument();
   cleanup();
 
   openApp('/analytics/spending');
@@ -195,10 +273,11 @@ test('someone without figures is told so, and a failure too', async () => {
 
 // Reports
 
-test('the officer sees only the supplier scores', async () => {
+test('the officer sees price increases and supplier scores', async () => {
   api(OFFICER);
   openApp('/analytics');
-  await heading('Supplier scores');
+  await heading('Price increases');
+  expect(screen.getByRole('link', { name: 'Supplier scores' })).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Spending' })).not.toBeInTheDocument();
 });
 
@@ -327,16 +406,7 @@ test('the scorecard shows what each part adds, and passes a missing part on to t
 });
 
 test('weights must add up to 100', async () => {
-  const settings = {
-    company_name: 'Torna Pumps',
-    company_address: null,
-    over_receipt_percent: '0',
-    score_weight_delivery: '35',
-    score_weight_quality: '30',
-    score_weight_cost: '20',
-    score_weight_reliability: '15',
-  };
-  const requests = api(ADMIN, { 'GET /settings': [200, settings], 'PUT /settings': [200, settings] });
+  const requests = api(ADMIN, { 'GET /settings': [200, SETTINGS], 'PUT /settings': [200, SETTINGS] });
   openApp('/admin/settings');
   const quality = await screen.findByLabelText('Quality');
   await user.clear(quality);
@@ -354,5 +424,82 @@ test('weights must add up to 100', async () => {
       score_weight_delivery: '24.5',
       score_weight_quality: '40.5',
     }),
+  );
+});
+
+// Slow and excess stock, and price increases
+
+const rowOf = (text) => within(screen.getByText(text).closest('tr'));
+
+test('a spare part can be slow without being in excess', async () => {
+  const requests = api(FINANCE);
+  openApp('/analytics/idle-stock');
+  await screen.findByText('SPR-GBX-01');
+  expect(rowOf('SPR-GBX-01').getByText('Never')).toBeInTheDocument();
+  expect(rowOf('SPR-GBX-01').getByText('Slow')).toBeInTheDocument();
+  expect(rowOf('SPR-GBX-01').getByText('None')).toBeInTheDocument();
+  expect(rowOf('FST-M16-90').getByText('4,000 pcs')).toBeInTheDocument();
+  expect(rowOf('FST-M16-90').getByText('₹96,000')).toBeInTheDocument();
+  expect(rowOf('FST-M16-90').queryByText('Slow')).not.toBeInTheDocument();
+  expect(screen.getByText(/^1 material, in stock for 90 days without any use/)).toBeInTheDocument();
+  const ages = within(screen.getByRole('region', { name: 'All stock by age' }));
+  expect(ages.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+    'Up to 30 days₹3,10,000',
+    '31 to 90 days₹1,20,000',
+    '91 to 180 days₹9,000',
+    'More than 180 days₹68,000',
+  ]);
+  await user.selectOptions(screen.getByLabelText('Show'), 'Excess only');
+  await waitFor(() =>
+    expect(sent(requests, 'GET /analytics/excess-stock').at(-1).params).toEqual({ show: 'excess' }),
+  );
+});
+
+test('a store keeper sees how much is idle, but not what it is worth', async () => {
+  const hidden = { stock_value: null, excess_value: null };
+  const items = [GEARBOX, STUDS].map((item) => ({ ...item, ...hidden }));
+  const idle = { ...IDLE, items, slow_value: null, excess_value: null, by_age: null };
+  api(STORE, { 'GET /analytics/excess-stock': [200, idle] });
+  openApp('/analytics/idle-stock');
+  expect(await screen.findByText('4,000 pcs')).toBeInTheDocument();
+  expect(screen.getAllByText('1 material')).toHaveLength(2);
+  expect(screen.queryByText(/₹/)).not.toBeInTheDocument();
+  expect(screen.queryByText('All stock by age')).not.toBeInTheDocument();
+});
+
+test('a price increase names both orders, the percentage and the extra cost', async () => {
+  const approver = person('Finance Manager', [...FINANCE.permissions, 'requisition.approve_high_value']);
+  const requests = api(approver);
+  openApp('/analytics/prices?from=2026-10-01&to=2026-12-31');
+  await screen.findByText('22.5%');
+  const row = rowOf('22.5%');
+  expect(row.getByText('₹2,450.00')).toBeInTheDocument();
+  expect(row.getByText('₹2,000.00 before')).toBeInTheDocument();
+  expect(row.getByText('₹13,500.00')).toBeInTheDocument();
+  expect(row.getByRole('link', { name: 'PO-0044' })).toHaveAttribute('href', '/procurement/orders/44');
+  expect(row.getByRole('link', { name: 'PO-0039' })).toHaveAttribute('href', '/procurement/orders/39');
+  expect(row.getByText('Koyna Seals')).toBeInTheDocument();
+  expect(screen.getByText(/rose by 10% or more/)).toBeInTheDocument();
+  expect(sent(requests, 'GET /analytics/price-increases')[0].params).toMatchObject({
+    from: '2026-10-01',
+    to: '2026-12-31',
+  });
+});
+
+test('the administrator changes the limits, within reason', async () => {
+  const requests = api(ADMIN, { 'GET /settings': [200, SETTINGS], 'PUT /settings': [200, SETTINGS] });
+  openApp('/admin/settings');
+  const slow = await screen.findByLabelText('Stock is slow after, in days');
+  expect(slow).toHaveDisplayValue('90');
+  await user.clear(slow);
+  await user.type(slow, '3');
+  await click('Save changes');
+  expect(await screen.findByText('Enter 7 to 1095 days')).toBeInTheDocument();
+  expect(sent(requests, 'PUT /settings')).toHaveLength(0);
+  await user.clear(slow);
+  await user.type(slow, '120');
+  await click('Save changes');
+  await waitFor(() =>
+    expect(sent(requests, 'PUT /settings')[0]?.body).toEqual({ ...SETTINGS, slow_days: 120 }),
   );
 });

@@ -5,7 +5,6 @@ from fastapi import APIRouter, Depends, Header, Query
 from app.api.access import require_permission
 from app.core.permissions import PermissionCode
 from app.db.session import SessionDep
-from app.schemas.analytics import LowStock
 from app.schemas.auth import CurrentUser
 from app.schemas.common import Page, PageDep, SearchText
 from app.schemas.inventory import (
@@ -19,7 +18,7 @@ from app.schemas.inventory import (
     StockChange,
     TransferCreate,
 )
-from app.services import analytics, inventory
+from app.services import inventory
 
 router = APIRouter(prefix="/inventory", tags=["Stock"])
 
@@ -49,12 +48,6 @@ def list_balances(
 ) -> Page[BalanceOut]:
     """One row for each material in each warehouse that has ever held it, unless it is empty and closed."""
     return inventory.list_balances(session, page, sort, search, warehouse_id, in_stock)
-
-
-@router.get("/low")
-def list_low_stock(_user: StockReader, session: SessionDep, page: PageDep) -> Page[LowStock]:
-    """Materials whose free stock has come down to the reorder level or the safety stock."""
-    return analytics.list_low_stock(session, page)
 
 
 @router.get("/movements")

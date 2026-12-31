@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 
 import { endSession } from '../../api/client.js';
 import { today } from '../../lib/format.js';
-import { ADMIN, error, fakeApi, openApp, session } from '../../test/fakeApi.js';
+import { ADMIN, error, fakeApi, openApp, page, session, SETTINGS } from '../../test/fakeApi.js';
 
 const person = (name, role, permissions) => ({
   user_id: 9,
@@ -157,7 +157,6 @@ const WAREHOUSE = { warehouse_id: 2, warehouse_code: 'WH-FAST', warehouse_name: 
 const REQUISITIONS = '/procurement/requisitions';
 const ORDERS = '/procurement/purchase-orders';
 const RECEIPTS = '/procurement/receipts';
-const page = (...items) => [200, { items, total: items.length, page: 1, page_size: 25 }];
 
 const api = (user, order, changes) =>
   fakeApi({
@@ -524,14 +523,7 @@ test('the printed order names both companies and has no menu', async () => {
 });
 
 test('the administrator enters the company and the allowed extra', async () => {
-  const weights = {
-    score_weight_delivery: '35',
-    score_weight_quality: '30',
-    score_weight_cost: '20',
-    score_weight_reliability: '15',
-  };
-  const settings = { company_name: null, company_address: null, over_receipt_percent: '0', ...weights };
-  const requests = api(ADMIN, DRAFT, { 'GET /settings': [200, settings], 'PUT /settings': [200, settings] });
+  const requests = api(ADMIN, DRAFT, { 'GET /settings': [200, SETTINGS], 'PUT /settings': [200, SETTINGS] });
   openApp('/admin/settings');
   await user.type(await screen.findByLabelText('Company name'), 'Torna Pumps');
   await replaceText('Extra goods that may be received, in percent', '60');
@@ -541,10 +533,9 @@ test('the administrator enters the company and the allowed extra', async () => {
   await click('Save changes');
   await waitFor(() =>
     expect(sent(requests, 'PUT /settings')[0]?.body).toEqual({
+      ...SETTINGS,
       company_name: 'Torna Pumps',
-      company_address: null,
       over_receipt_percent: '2.5',
-      ...weights,
     }),
   );
 });

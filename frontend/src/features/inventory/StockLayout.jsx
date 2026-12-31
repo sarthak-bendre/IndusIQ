@@ -4,7 +4,7 @@ import Tabs from '../../components/Tabs.jsx';
 
 const TABS = [
   { to: '/inventory', label: 'Stock' },
-  { to: '/inventory/low', label: 'Low stock' },
+  { to: '/inventory/reorder', label: 'To reorder' },
   { to: '/inventory/movements', label: 'Movements' },
 ];
 

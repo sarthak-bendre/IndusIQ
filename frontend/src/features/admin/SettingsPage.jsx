@@ -5,7 +5,7 @@ import { z } from 'zod';
 import Button from '../../components/Button.jsx';
 import ErrorMessage from '../../components/ErrorMessage.jsx';
 import FormField from '../../components/FormField.jsx';
-import { optional, quantity } from '../../lib/formRules.js';
+import { days, optional, positiveQuantity, quantity } from '../../lib/formRules.js';
 import { useRecord, useReplace } from '../../lib/records.js';
 import { showApiError } from '../../lib/showApiError.js';
 import { PARTS } from '../analytics/scoreParts.js';
@@ -13,6 +13,38 @@ import { PARTS } from '../analytics/scoreParts.js';
 const PATH = '/settings';
 const atMost = (most) => quantity.refine((text) => Number(text) <= most, `Enter ${most} or less`);
 const WEIGHTS = PARTS.map(({ name, label }) => ({ name: `score_weight_${name}`, label }));
+const PERIODS = [
+  {
+    name: 'usage_days',
+    label: 'Average use over, in days',
+    hint: 'For the reorder point. More days are steadier, fewer react faster.',
+    rule: days(7, 365),
+  },
+  {
+    name: 'order_days',
+    label: 'An order should last, in days',
+    hint: 'A suggested order covers so many days beyond the reorder point.',
+    rule: days(1, 365),
+  },
+  {
+    name: 'slow_days',
+    label: 'Stock is slow after, in days',
+    hint: 'In stock for so long, without any use.',
+    rule: days(7, 1095),
+  },
+  {
+    name: 'excess_days',
+    label: 'Stock is in excess beyond, in days',
+    hint: 'What would last longer than this is too much.',
+    rule: days(7, 1095),
+  },
+  {
+    name: 'price_increase_percent',
+    label: 'Point out price increases from, in percent',
+    hint: 'Compared with the last order for the same material.',
+    rule: positiveQuantity.refine((text) => Number(text) <= 1000, 'Enter 1000 or less'),
+  },
+];
 const sumOfWeights = (values) => WEIGHTS.reduce((sum, { name }) => sum + Number(values[name] || 0), 0);
 const schema = z
   .object({
@@ -20,6 +52,7 @@ const schema = z
     company_address: optional(300),
     over_receipt_percent: atMost(50),
     ...Object.fromEntries(WEIGHTS.map(({ name }) => [name, atMost(100)])),
+    ...Object.fromEntries(PERIODS.map(({ name, rule }) => [name, rule])),
   })
   .refine((values) => sumOfWeights(values).toFixed(2) === '100.00', {
     path: [WEIGHTS.at(-1).name],
@@ -55,7 +88,7 @@ function SettingsForm({ settings }) {
       company_name: settings.company_name ?? '',
       company_address: settings.company_address ?? '',
       over_receipt_percent: settings.over_receipt_percent,
-      ...Object.fromEntries(WEIGHTS.map(({ name }) => [name, settings[name]])),
+      ...Object.fromEntries([...WEIGHTS, ...PERIODS].map(({ name }) => [name, String(settings[name])])),
     },
   });
 
@@ -100,6 +133,25 @@ function SettingsForm({ settings }) {
             <FormField
               key={name}
               label={label}
+              inputMode="decimal"
+              autoComplete="off"
+              error={errors[name]}
+              {...register(name)}
+            />
+          ))}
+        </div>
+      </fieldset>
+      <fieldset className="border-t border-steel pt-5">
+        <legend className="wide-heading pr-3 text-2xl">Stock and prices</legend>
+        <p className="mb-4 text-ink-soft">
+          What the reorder suggestions, the slow and excess stock and the price increases go by.
+        </p>
+        <div className="grid items-start gap-4 sm:grid-cols-2">
+          {PERIODS.map(({ name, label, hint }) => (
+            <FormField
+              key={name}
+              label={label}
+              hint={hint}
               inputMode="decimal"
               autoComplete="off"
               error={errors[name]}

@@ -1,11 +1,11 @@
-"""The views that reports read. Migration 0009 says what each column means.
+"""The views that reports read. Migrations 0009 and 0010 say what each column means.
 
 They have their own metadata, because Alembic must not take them for tables.
 """
 
 from sqlalchemy import Column, Date, Integer, MetaData, String, Table
 
-from app.db.types import MONEY, QUANTITY
+from app.db.types import MONEY, QUANTITY, UtcDateTime
 
 views = MetaData()
 
@@ -45,9 +45,22 @@ MATERIAL_STOCK = Table(
     views,
     Column("material_id", Integer),
     Column("quantity_on_hand", QUANTITY),
-    Column("quantity_reserved", QUANTITY),
-    Column("quantity_available", QUANTITY),
-    Column("low_stock_level", QUANTITY),
     Column("stock_value", MONEY),
-    Column("is_low", Integer),
+)
+PRICE_CHANGES = Table(
+    "v_price_changes",
+    views,
+    Column("po_item_id", Integer),
+    Column("po_id", Integer),
+    Column("supplier_id", Integer),
+    Column("material_id", Integer),
+    Column("status", String),
+    Column("sent_at", UtcDateTime),
+    Column("quantity", QUANTITY),
+    Column("unit_price", MONEY),
+    Column("previous_po_id", Integer),
+    Column("previous_supplier_id", Integer),
+    Column("previous_price", MONEY),
+    Column("increase_percent", MONEY),
+    Column("extra_cost", MONEY),
 )

@@ -3,6 +3,7 @@
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
+from decimal import Decimal
 from uuid import uuid4
 
 import pytest
@@ -12,8 +13,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app.core.config import BACKEND, MigrationSettings, Settings
+from app.db.types import utc_now
 from app.main import create_app
-from app.models import Role
+from app.models import Inventory, Role, StockMovement
 from app.schemas.users import UserCreate
 from app.services.users import create_user
 from scripts.setup_database import TEST_APP, TEST_OWNER
@@ -46,6 +48,16 @@ def refusal(response):
 def fields_of(response):
     assert response.status_code == 422, response.text
     return error_of(response)["fields"]
+
+
+def all_items(browser, path, **params):
+    """Every page of a list."""
+    items, page, total = [], 1, 1
+    while len(items) < total:
+        found = ok(browser.get(path, params={**params, "page": page, "page_size": 100}))
+        items += found["items"]
+        page, total = page + 1, found["total"]
+    return items
 
 
 def send(browser, order):
@@ -259,6 +271,60 @@ def approve(officer, manager, finance):
         return current
 
     return run
+
+
+@pytest.fixture
+def past_stock(store, new_material, new_warehouse, db):
+    """A material with movements in the past. The services allow none, so they are written directly.
+
+    Each step is a type, a quantity and how many days ago it was: ("issue", "-20", 40)
+    """
+
+    def create(*steps, **changes):
+        material, warehouse_id, balance = new_material(**changes), new_warehouse(), Decimal(0)
+        with db() as session:
+            for movement_type, quantity, days in steps:
+                balance += Decimal(quantity)
+                session.add(
+                    StockMovement(
+                        material_id=material["material_id"],
+                        warehouse_id=warehouse_id,
+                        movement_type=movement_type,
+                        quantity=Decimal(quantity),
+                        balance_after=balance,
+                        reason="Test",
+                        performed_by=store.user.user_id,
+                        created_at=utc_now() - timedelta(days=days),
+                    )
+                )
+                session.flush()
+            session.add(
+                Inventory(
+                    material_id=material["material_id"], warehouse_id=warehouse_id, quantity_on_hand=balance
+                )
+            )
+            session.commit()
+        return material["material_id"]
+
+    return create
+
+
+@pytest.fixture
+def offer(officer):
+    """Put a material on a supplier's price list."""
+
+    def create(supplier_id, material_id, **changes):
+        data = {
+            "material_id": material_id,
+            "unit_price": "100",
+            "lead_time_days": 5,
+            "min_order_quantity": "100",
+            "pack_size": "50",
+            **changes,
+        }
+        return ok(officer.post(f"/api/suppliers/{supplier_id}/materials", json=data))
+
+    return create
 
 
 # From an approved requisition to inspected goods

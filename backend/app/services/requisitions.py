@@ -42,7 +42,7 @@ from app.schemas.requisitions import (
     RequisitionUpdate,
     SeenVersion,
 )
-from app.services import audit, suppliers
+from app.services import app_settings, audit, price_changes, suppliers
 from app.services.materials import check_whole
 
 # The most that total_value can hold.
@@ -591,6 +591,8 @@ def _to_out(session: Session, requisition: Requisition, user: CurrentUser) -> Re
     # Drafts count here, so that two people do not order the same goods.
     ordered = purchase_orders.ordered_by_line(session, requisition.requisition_id)
     items = [_item_out(item, user, ordered.get(item.req_item_id, Decimal(0))) for item in requisition.items]
+    if user.can(*SEES_PURCHASE_VALUE):
+        items = _with_last_prices(session, requisition, items)
     is_my_turn = step is not None and _is_turn_of(step, user)
     blocked_reason = _conflict_of_interest(requisition, steps, user) if is_my_turn else None
 
@@ -660,6 +662,25 @@ def _item_out(item: RequisitionItem, user: CurrentUser, ordered: Decimal) -> Ite
             for quotation in item.quotations
         ],
     )
+
+
+def _with_last_prices(
+    session: Session, requisition: Requisition, items: list[ItemOut]
+) -> list[ItemOut]:
+    """Whoever approves a price should know what was paid the last time."""
+    limit = app_settings.get(session).price_increase_percent
+    last_orders = price_changes.last_orders(session, requisition)
+    result = []
+    for item in items:
+        last, price = last_orders.get(item.material_id), item.estimated_unit_price
+        percent = price_changes.increase_percent(price, last.unit_price) if last and price else None
+        found = {
+            "last_order": last,
+            "price_increase_percent": percent,
+            "is_price_increase": percent is not None and percent >= limit,
+        }
+        result.append(item.model_copy(update=found))
+    return result
 
 
 def _approval_out(approval: Approval) -> ApprovalOut:

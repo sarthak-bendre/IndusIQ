@@ -131,7 +131,7 @@ def test_each_card_counts_what_its_page_lists(spring, sent_order, receive, buy, 
         "to_approve": (REQUISITIONS, {"waiting_for_me": True}),
         "to_inspect": (RECEIPTS, {"status": "pending_inspection"}),
         "shortages": ("/api/production/shortages", {}),
-        "low_stock": ("/api/inventory/low", {}),
+        "to_reorder": (f"{ANALYTICS}/reorder", {}),
         "late_orders": (ORDERS, {"late": True}),
         "open_orders": (ORDERS, {"status": "open"}),
     }
@@ -149,6 +149,7 @@ def test_each_card_counts_what_its_page_lists(spring, sent_order, receive, buy, 
     dashboard = get(finance, "dashboard")
     spending = get(finance, "procurement", **{"from": dashboard["month_from"]})
     assert dashboard["stock_value"] == get(finance, "inventory")["stock_value"]
+    assert dashboard["excess_value"] == get(finance, "excess-stock")["excess_value"]
     assert dashboard["month_spend"] == spending["spend"]
     assert dashboard["spend_by_month"] == get(finance, "procurement")["by_month"]
     scores = get(finance, "suppliers")["suppliers"]
@@ -161,24 +162,27 @@ def test_each_card_counts_what_its_page_lists(spring, sent_order, receive, buy, 
 @pytest.mark.parametrize(
     ("role", "cards"),
     [
-        ("Administrator", {"shortages", "low_stock"}),
-        ("Production Planner", {"shortages", "low_stock", "late_orders", "open_orders"}),
-        ("Store/Warehouse Executive", {"to_inspect", "low_stock", "late_orders", "open_orders"}),
-        ("Procurement Officer", {"shortages", "low_stock", "late_orders", "open_orders", "orders_due"}),
+        ("Administrator", {"shortages", "to_reorder"}),
+        ("Production Planner", {"shortages", "to_reorder", "late_orders", "open_orders"}),
+        ("Store/Warehouse Executive", {"to_inspect", "to_reorder", "late_orders", "open_orders"}),
+        ("Procurement Officer", {"shortages", "to_reorder", "late_orders", "open_orders", "orders_due"}),
         (
             "Procurement Manager",
-            {"to_approve", "shortages", "low_stock", "late_orders", "open_orders", "orders_due", "stock_value"},
+            {"to_approve", "shortages", "to_reorder", "late_orders", "open_orders", "orders_due", "stock_value"},
         ),
         (
             "Finance Manager",
-            {"to_approve", "low_stock", "late_orders", "open_orders", "orders_due", "stock_value"},
+            {"to_approve", "to_reorder", "late_orders", "open_orders", "orders_due", "stock_value"},
         ),
         ("Management Viewer", {"orders_due", "stock_value"}),
     ],
 )
 def test_the_dashboard_shows_what_the_role_may_open(as_role, role, cards):
     dashboard = get(as_role(role), "dashboard")
-    together = {"orders_due": ("orders_on_time",), "stock_value": ("month_spend", "spend_by_month")}
+    together = {
+        "orders_due": ("orders_on_time",),
+        "stock_value": ("excess_value", "month_spend", "spend_by_month"),
+    }
     expected = cards | {name for card in cards for name in together.get(card, ())}
     shown = {name for name, value in dashboard.items() if value is not None}
     assert shown - {"from_date", "to_date", "month_from", "on_time_percent"} == expected
@@ -384,33 +388,6 @@ def test_before_the_first_movement_there_is_nothing_to_divide_by(moved, finance)
     report = get(finance, "inventory", **{"from": "2018-01-01", "to": "2018-01-31"})
     assert numbers(report, "stock_value", "used_value", "turnover", "days_of_stock") == (0, 0, None, None)
     assert report["by_category"] == []
-
-
-def test_low_stock_looks_at_what_is_free(new_material, new_warehouse, act, planner, admin):
-    warehouse_id = new_warehouse()
-    levels = {
-        "at the safety stock": {"safety_stock": "30"},
-        "above it": {"safety_stock": "29"},
-        "below its own reorder level": {"safety_stock": "10", "reorder_level": "50"},
-        "without any level": {},
-        "deactivated": {"safety_stock": "50"},
-    }
-    ids = {}
-    for name, level in levels.items():
-        ids[name] = new_material(**level)["material_id"]
-        ok(act("receipts", ids[name], warehouse_id=warehouse_id, quantity="30"))
-    ok(admin.post(f"/api/materials/{ids['deactivated']}/deactivate"))
-    never_stocked = new_material(safety_stock="5")["material_id"]
-
-    found, page, total = {}, 1, 1
-    while len(found) < total:
-        listed = ok(planner.get("/api/inventory/low", params={"page": page, "page_size": 100}))
-        found |= {line["material_id"]: line for line in listed["items"]}
-        page, total = page + 1, listed["total"]
-    assert ids["at the safety stock"] in found and never_stocked in found
-    assert found[ids["below its own reorder level"]]["low_stock_level"] == "50"
-    for name in ("above it", "without any level", "deactivated"):
-        assert ids[name] not in found
 
 
 # Dates and files

@@ -38,4 +38,6 @@ def replace(session: Session, actor_id: int | None, new: AppSettings) -> AppSett
 
 
 def _as_text(value: Any) -> str | None:
-    return plain_number(value) if isinstance(value, Decimal) else value
+    if isinstance(value, Decimal):
+        return plain_number(value)
+    return None if value is None else str(value)

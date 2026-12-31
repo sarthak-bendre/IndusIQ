@@ -19,7 +19,6 @@ from app.schemas.analytics import (
     Dashboard,
     InspectedGoods,
     InventoryReport,
-    LowStock,
     MonthAmount,
     NamedAmount,
     Period,
@@ -34,7 +33,7 @@ from app.schemas.auth import CurrentUser
 from app.schemas.common import Page, PageRequest, to_page
 from app.schemas.orders import GoodsReceiptFilter, GoodsReceiptStatus, OrderFilter
 from app.schemas.requisitions import RequisitionFilter
-from app.services import records, shortages, supplier_scores
+from app.services import records, reorder, shortages, slow_stock, supplier_scores
 from app.services.supplier_scores import percent
 from app.services.suppliers import SUPPLIER
 
@@ -65,12 +64,13 @@ def get_dashboard(session: Session, user: CurrentUser) -> Dashboard:
     if user.can(PermissionCode.SHORTAGE_VIEW):
         figures["shortages"] = shortages.list_shortages(session, ONE_ROW).total
     if user.can(PermissionCode.STOCK_VIEW):
-        _, figures["low_stock"] = analytics.low_stock(session, ONE_ROW)
+        figures["to_reorder"] = len(reorder.find_due(session))
     if user.can(*FOLLOWS_ORDERS):
         _, figures["late_orders"] = purchase_orders.search(session, ONE_ROW, OrderFilter(late=True))
         _, figures["open_orders"] = purchase_orders.search(session, ONE_ROW, OrderFilter(status="open"))
     if user.can(PermissionCode.SPEND_VIEW):
         figures["stock_value"] = analytics.stock_value_now(session)
+        figures["excess_value"] = slow_stock.excess_value(session)
         figures["month_spend"] = analytics.spend_totals(session, month).spend
         figures["spend_by_month"] = _spend_by_month(session, period)
     if user.can(PermissionCode.SUPPLIER_VIEW_SCORES):
@@ -82,11 +82,6 @@ def get_dashboard(session: Session, user: CurrentUser) -> Dashboard:
 
 
 # Stock
-
-
-def list_low_stock(session: Session, page: PageRequest) -> Page[LowStock]:
-    rows, total = analytics.low_stock(session, page)
-    return to_page([LowStock(**row._mapping) for row in rows], total, page)
 
 
 def get_inventory_report(session: Session, period: Period) -> InventoryReport:

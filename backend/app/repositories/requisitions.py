@@ -42,7 +42,7 @@ def search(
     if filters.mine:
         query = query.where(Requisition.requested_by == user_id)
     if filters.waiting_for_me:
-        query = query.where(*_waits_for(user_id))
+        query = query.where(*waits_for(user_id))
     return fetch_page(session, query, page, filters.sort, {"created_at": Requisition.requisition_id})
 
 
@@ -60,7 +60,7 @@ def _matches(text: str):
     return or_(*conditions)
 
 
-def _of_current_version():
+def of_current_version():
     return (
         Approval.document_type == DOCUMENT_TYPE,
         Approval.document_id == Requisition.requisition_id,
@@ -68,19 +68,28 @@ def _of_current_version():
     )
 
 
-def _waits_for(user_id: int) -> tuple:
+def is_pending() -> tuple:
+    """The approval step whose turn it is."""
+    return (
+        *of_current_version(),
+        Requisition.status == RequisitionStatus.SUBMITTED,
+        Approval.decision == Decision.PENDING,
+    )
+
+
+def waits_for(user_id: int) -> tuple:
     """It is this person's turn, and they neither raised it, sent it, nor approved an earlier step."""
     return (
         Requisition.status == RequisitionStatus.SUBMITTED,
         Requisition.requested_by != user_id,
         Requisition.submitted_by != user_id,
         exists().where(
-            *_of_current_version(),
+            *of_current_version(),
             Approval.decision == Decision.PENDING,
             Approval.role_id == User.role_id,
             User.user_id == user_id,
         ),
-        ~exists().where(*_of_current_version(), Approval.approver_id == user_id),
+        ~exists().where(*of_current_version(), Approval.approver_id == user_id),
     )
 
 

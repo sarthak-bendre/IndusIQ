@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 
 import { endSession } from '../../api/client.js';
 import { today } from '../../lib/format.js';
-import { error, fakeApi, openApp, session } from '../../test/fakeApi.js';
+import { error, fakeApi, openApp, page, session } from '../../test/fakeApi.js';
 
 const person = (name, role, permissions) => ({
   user_id: 9,
@@ -157,7 +157,6 @@ const BOM = {
 
 const PLANS = '/production/plans';
 const BOMS = '/production/boms';
-const page = (...items) => [200, { items, total: items.length, page: 1, page_size: 25 }];
 
 const api = (user, plan, changes) =>
   fakeApi({

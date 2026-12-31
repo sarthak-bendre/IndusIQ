@@ -5,6 +5,7 @@ import { useAuth } from '../../auth/authContext.js';
 import Button from '../../components/Button.jsx';
 import DetailList from '../../components/DetailList.jsx';
 import ErrorMessage from '../../components/ErrorMessage.jsx';
+import StatusBadge from '../../components/StatusBadge.jsx';
 import Table from '../../components/Table.jsx';
 import { formatDate, formatDateTime, formatMoney, formatQuantity, oneUnit } from '../../lib/format.js';
 import { useAdd, useList, useRecord } from '../../lib/records.js';
@@ -80,11 +81,31 @@ const PRICES = [
   {
     header: 'Estimated price',
     isNumber: true,
-    render: ({ estimated_unit_price: price, unit }) =>
-      price === null ? 'Missing' : `${formatMoney(price)} per ${oneUnit(unit)}`,
+    render: ({ estimated_unit_price: price, unit, ...item }) => (
+      <>
+        <p>{price === null ? 'Missing' : `${formatMoney(price)} per ${oneUnit(unit)}`}</p>
+        <LastPrice item={item} />
+      </>
+    ),
   },
   { header: 'Value', isNumber: true, render: ({ value }) => value !== null && formatMoney(value) },
 ];
+
+/** What the same material cost the last time, for whoever approves the new price. */
+function LastPrice({ item: { last_order: last, price_increase_percent: percent, is_price_increase: isMore } }) {
+  if (!last) return null;
+  return (
+    <div className="mt-1 text-sm">
+      {isMore && <StatusBadge tone="waiting">{Number(percent)}% more than the last time</StatusBadge>}
+      <p className="text-ink-soft">
+        Last order {formatMoney(last.unit_price)}, {formatDate(last.sent_at)},{' '}
+        <Link to={`/procurement/orders/${last.po_id}`} className="text-link">
+          {last.number}
+        </Link>
+      </p>
+    </div>
+  );
+}
 
 function Orders({ requisitionId }) {
   const { data } = useList('/procurement/purchase-orders', { requisition_id: requisitionId, page_size: 100 });

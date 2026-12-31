@@ -9,12 +9,10 @@ from pydantic import BaseModel, Field
 
 from app.core.dates import company_today, first_of_month, is_future
 from app.core.errors import invalid_field
-from app.schemas.common import AsText, Money, Quantity, SearchText
+from app.schemas.common import AsText, Difference, Money, Quantity, SearchText
 from app.schemas.master_data import Unit
 from app.schemas.orders import OrderStatus
 
-# May be below zero, unlike Money.
-Difference = Annotated[Decimal, AsText]
 Percent = Annotated[Decimal, Field(ge=0, le=100), AsText]
 Number = Annotated[Decimal, AsText]
 
@@ -57,17 +55,6 @@ PeriodDep = Annotated[Period, Depends(read_period)]
 
 
 # Stock
-
-
-class LowStock(BaseModel):
-    material_id: int
-    material_code: str
-    material_name: str
-    unit: Unit
-    quantity_on_hand: Quantity
-    quantity_reserved: Quantity
-    quantity_available: Quantity
-    low_stock_level: Quantity = Field(description="The reorder level or, without one, the safety stock")
 
 
 class ValueAt(BaseModel):
@@ -219,10 +206,11 @@ class Dashboard(Period):
     to_approve: int | None = None
     to_inspect: int | None = None
     shortages: int | None = None
-    low_stock: int | None = None
+    to_reorder: int | None = None
     late_orders: int | None = None
     open_orders: int | None = None
     stock_value: Money | None = None
+    excess_value: Money | None = Field(None, description="Of the stock, what nobody needs")
     month_from: date = Field(description="The first day of this month")
     month_spend: Money | None = None
     spend_by_month: list[MonthAmount] | None = None

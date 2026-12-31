@@ -3,7 +3,7 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { endSession } from '../../api/client.js';
-import { error, fakeApi, openApp, session } from '../../test/fakeApi.js';
+import { error, fakeApi, openApp, page, session } from '../../test/fakeApi.js';
 
 const person = (role, permissions) => ({
   user_id: 9,
@@ -33,7 +33,6 @@ const WAREHOUSES = [
   { warehouse_id: 1, warehouse_code: 'WH-FAST', warehouse_name: 'Small parts store' },
   { warehouse_id: 2, warehouse_code: 'WH-PROD', warehouse_name: 'Production line store' },
 ];
-const page = (...items) => [200, { items, total: items.length, page: 1, page_size: 25 }];
 const DONE = [201, { movements: [] }];
 
 const api = (user, changes) =>

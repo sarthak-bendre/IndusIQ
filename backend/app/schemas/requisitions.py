@@ -7,7 +7,15 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.schemas.common import Money, PositiveQuantity, Quantity, SearchText, optional_text, text
+from app.schemas.common import (
+    Difference,
+    Money,
+    PositiveQuantity,
+    Quantity,
+    SearchText,
+    optional_text,
+    text,
+)
 from app.schemas.inventory import MAX_QUANTITY
 from app.schemas.master_data import LeadTime, Unit
 
@@ -97,6 +105,16 @@ class QuotationOut(BaseModel):
     is_chosen: bool
 
 
+class LastOrder(BaseModel):
+    """The last order for the same material, from whichever supplier."""
+
+    po_id: int
+    number: str
+    supplier_name: str
+    sent_at: datetime
+    unit_price: Money
+
+
 class ItemOut(BaseModel):
     req_item_id: int
     material_id: int
@@ -110,6 +128,9 @@ class ItemOut(BaseModel):
     preferred_supplier_id: int | None
     preferred_supplier_name: str | None
     quotations: list[QuotationOut]
+    last_order: LastOrder | None = Field(None, description="For the same material, from any supplier")
+    price_increase_percent: Difference | None = Field(None, description="Since the last order")
+    is_price_increase: bool = Field(False, description="It rose by as much as the settings point out")
 
 
 class ApprovalOut(BaseModel):

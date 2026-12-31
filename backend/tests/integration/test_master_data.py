@@ -35,6 +35,7 @@ from scripts.seed_demo import (
     WAREHOUSES,
     seed,
 )
+from scripts.sample_planning import CASES
 from tests.integration.conftest import error_of, unique
 
 pytestmark = pytest.mark.integration
@@ -344,6 +345,8 @@ def test_the_sample_data_is_complete_and_can_be_run_twice(db):
             "production plans": len(PLANS),
             "company name": 1,
             "orders of the last half year": len(PAST_ORDERS),
+            "planning examples": len(CASES),
+            "orders for them": sum(len(case.purchases) for case in CASES),
         }
         assert set(seed(session).values()) == {0}
         assert find_mismatches(session) == []

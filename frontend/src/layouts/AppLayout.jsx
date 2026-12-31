@@ -4,6 +4,8 @@ import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router';
 
 import { useAuth } from '../auth/authContext.js';
 import ErrorMessage from '../components/ErrorMessage.jsx';
+import { CAN_GET_ALERTS } from '../features/alerts/access.js';
+import { useNewAlerts } from '../features/alerts/hooks.js';
 import { CAN_VIEW_REPORTS } from '../features/analytics/access.js';
 import { CAN_VIEW_MATERIALS, CAN_VIEW_SUPPLIERS } from '../features/masterdata/access.js';
 import { CAN_VIEW_ORDERS } from '../features/procurement/access.js';
@@ -12,6 +14,7 @@ import { CAN_VIEW_PRODUCTION } from '../features/production/access.js';
 // Without permissions, everyone who is signed in may open it.
 const LINKS = [
   { to: '/', label: 'Dashboard' },
+  { to: '/alerts', label: 'Alerts', permissions: CAN_GET_ALERTS },
   { to: '/inventory', label: 'Stock', permissions: ['stock.view'] },
   { to: '/production', label: 'Production', permissions: CAN_VIEW_PRODUCTION },
   { to: '/procurement', label: 'Procurement', permissions: CAN_VIEW_ORDERS },
@@ -30,12 +33,25 @@ function linkClass({ isActive }) {
   return `block border-b-2 px-4 py-2.5 whitespace-nowrap focus-visible:outline-white md:border-b-0 md:border-l-2 md:px-6 ${state}`;
 }
 
+/** The space before it keeps the words apart when they are read aloud. */
+function NewCount({ count }) {
+  return (
+    <>
+      {' '}
+      <span className="ml-1 rounded-full bg-white px-2 py-0.5 text-sm font-semibold text-layout">
+        {count} new
+      </span>
+    </>
+  );
+}
+
 export default function AppLayout() {
   const { user, can, logOut } = useAuth();
   const signOut = useMutation({ mutationFn: logOut });
   const { pathname } = useLocation();
   const mayOpen = ({ isPublic, permissions }) => isPublic || (permissions ? can(...permissions) : user);
   const isBackOrForward = useNavigationType() === 'POP';
+  const newAlerts = useNewAlerts();
 
   // Saving a long form happens at its end. The next page must still open at its start. With Back and
   // Forward, the browser itself returns to where the person was.
@@ -53,6 +69,7 @@ export default function AppLayout() {
               <li key={to}>
                 <NavLink to={to} className={linkClass}>
                   {label}
+                  {to === '/alerts' && newAlerts > 0 && <NewCount count={newAlerts} />}
                 </NavLink>
               </li>
             ))}

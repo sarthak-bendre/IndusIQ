@@ -141,6 +141,11 @@ class PlanChecker:
 
 
 def list_shortages(session: Session, page: PageRequest) -> Page[ShortageOut]:
+    found = find_shortages(session)
+    return to_page(found[page.offset : page.offset + page.page_size], len(found), page)
+
+
+def find_shortages(session: Session) -> list[ShortageOut]:
     """The first to run short comes first. Those that only eat into the safety stock come last."""
     needed_ids = {demand.material_id for demand in production_plans.open_demand(session)}
     supplies = _load(session, needed_ids)
@@ -155,8 +160,7 @@ def list_shortages(session: Session, page: PageRequest) -> Page[ShortageOut]:
             )
         )
     ]
-    found.sort(key=lambda each: (each.short_from or date.max, each.material_code))
-    return to_page(found[page.offset : page.offset + page.page_size], len(found), page)
+    return sorted(found, key=lambda each: (each.short_from or date.max, each.material_code))
 
 
 def _shortage_of(material: Material, supply: Supply, requested: Decimal) -> ShortageOut | None:

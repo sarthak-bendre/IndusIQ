@@ -1,5 +1,7 @@
 import {
   dayBefore,
+  daysFromNow,
+  daysSince,
   formatChange,
   formatMoney,
   formatMonth,
@@ -8,6 +10,7 @@ import {
   formatRupees,
   formatShortRupees,
   oneUnit,
+  today,
 } from './format.js';
 
 test('money uses Indian grouping and keeps every digit', () => {
@@ -29,6 +32,13 @@ test('the day before crosses months and years', () => {
   expect(dayBefore('2027-01-20')).toBe('2027-01-19');
   expect(dayBefore('2027-01-01')).toBe('2026-12-31');
   expect(dayBefore('2028-03-01')).toBe('2028-02-29');
+});
+
+test('days are counted from today, in both directions', () => {
+  expect(daysFromNow(0)).toBe(today());
+  expect(daysFromNow(-1)).toBe(dayBefore(today()));
+  expect(daysSince(daysFromNow(-6))).toBe(6);
+  expect(daysSince(daysFromNow(400))).toBe(-400);
 });
 
 test('totals leave out the paise, and the scale of a chart counts in lakh', () => {

@@ -134,7 +134,7 @@ place of the quantity.
 | `GET /api/analytics/suppliers` | All scores with their parts, best first |
 | `GET /api/suppliers/{id}/performance`, `.../orders`, `.../goods` | One score, and the orders and goods behind it |
 | `GET /api/analytics/{inventory,procurement,suppliers}/export` | The same list as a file for Excel |
-| `GET /api/inventory/low` | What is low in stock |
+| `GET /api/inventory/low` | What is low in stock. Phase 9 replaced it |
 
 The reports take `from` and `to`, such as `?from=2026-10-01&to=2026-12-31`. Without them they cover this
 month and the five before it.
@@ -169,7 +169,7 @@ never changed or deleted (Phase 4).
 | File in `frontend/src/` | What it does |
 | --- | --- |
 | `features/analytics/` | Dashboard, reports, scores, charts |
-| `features/inventory/LowStockPage.jsx` | What is low in stock |
+| `features/inventory/LowStockPage.jsx` | What is low in stock. Phase 9 replaced it with **To reorder** |
 | `components/KpiCard.jsx` | A figure that opens its records |
 | `components/DownloadButton.jsx` | Fetches a file with the login of the page |
 | `lib/usePeriod.js` | The dates of a report, kept in the address so it can be shared |

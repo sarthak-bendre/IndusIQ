@@ -14,18 +14,16 @@ from datetime import date, datetime, time, timedelta
 from decimal import ROUND_FLOOR, Decimal
 from uuid import uuid4
 
-from sqlalchemy import event, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.dates import COMPANY_TIME
 from app.db.types import utc_now
 from app.models import (
     Approval,
-    GoodsReceipt,
     Inventory,
     Material,
     PurchaseOrder,
-    QualityInspection,
     Requisition,
     StockMovement,
     Supplier,
@@ -52,6 +50,7 @@ from app.schemas.requisitions import (
     SeenVersion,
 )
 from app.services import goods_receipts, inventory, purchase_orders, requisitions, warehouses
+from scripts.sample_clock import Clock, recorded_at
 from scripts.sample_people import OFFICER, PEOPLE, STOREKEEPER, sample_user
 
 OLD_STORE = WarehouseCreate(
@@ -250,7 +249,7 @@ class _History:
             select(func.min(StockMovement.created_at)).where(StockMovement.material_id.in_(ids))
         )
         self.closed_at = (first or utc_now()) - timedelta(minutes=1)
-        self.now = self.closed_at
+        self.clock = Clock(self.closed_at)
         self.orders = 0
 
     def run(self) -> int:
@@ -260,30 +259,19 @@ class _History:
         steps += [(order.expected + order.lead_time, lambda order=order: self.order(order)) for order in ORDERS]
         # Deliveries are added while the orders before them are placed, so look for the next step each time.
         self.steps = steps
-        event.listen(self.session, "before_flush", self._set_dates)
-        try:
+        with recorded_at(self.session, self.clock):
             while self.steps:
                 step = max(self.steps, key=lambda each: each[0])
                 self.steps.remove(step)
                 day, action = step
-                self.now = datetime.combine(self._day(day), time(10, 30), COMPANY_TIME)
+                self.clock.now = datetime.combine(self._day(day), time(10, 30), COMPANY_TIME)
                 action()
-            self.now = self.closed_at
+            self.clock.now = self.closed_at
             self.close()
-        finally:
-            event.remove(self.session, "before_flush", self._set_dates)
         return self.orders
 
     def _day(self, days_before: int) -> date:
         return self.closed_at.astimezone(COMPANY_TIME).date() - timedelta(days=days_before)
-
-    def _set_dates(self, session: Session, *_) -> None:
-        """For the records that nobody can change once they are written."""
-        for record in session.new:
-            if isinstance(record, GoodsReceipt | StockMovement):
-                record.created_at = self.now
-            elif isinstance(record, QualityInspection):
-                record.inspected_at = self.now
 
     # What happens in the store
 
@@ -330,7 +318,7 @@ class _History:
             if not self._is_possible(order):
                 continue
             for delivery in order.deliveries or (_everything(order),):
-                if self._day(order.expected - delivery.days_late) >= self.now.date():
+                if self._day(order.expected - delivery.days_late) >= self.clock.now.date():
                     for index, (code, *_) in enumerate(order.lines):
                         good = delivery.arrived[index] - (delivery.rejected[index] if delivery.rejected else 0)
                         due[code] = due.get(code, Decimal(0)) + good
@@ -414,23 +402,23 @@ class _History:
 
     def _date_order(self, order: OrderOut, past: PastOrder) -> None:
         record = self.session.get(PurchaseOrder, order.po_id)
-        record.created_at = record.sent_at = self.now
+        record.created_at = record.sent_at = self.clock.now
         record.expected_date = self._day(past.expected)
         requisition = self.session.get(Requisition, order.requisition_id)
-        requisition.created_at = requisition.submitted_at = self.now - timedelta(days=2)
+        requisition.created_at = requisition.submitted_at = self.clock.now - timedelta(days=2)
         requisition.needed_by = record.expected_date
         decisions = select(Approval).where(
             Approval.document_type == DOCUMENT_TYPE, Approval.document_id == requisition.requisition_id
         )
         for decision in self.session.scalars(decisions):
-            decision.decided_at = self.now - timedelta(days=1)
+            decision.decided_at = self.clock.now - timedelta(days=1)
         self.session.commit()
 
     def deliver(self, order: OrderOut, past: PastOrder, delivery: Delivery, is_last: bool) -> None:
         keeper = self.people[STOREKEEPER].user_id
         data = GoodsReceiptCreate(
             warehouse_id=self.warehouse_id,
-            received_on=self.now.date(),
+            received_on=self.clock.now.date(),
             delivery_note=f"Challan {100 + order.po_id}",
             items=[
                 ReceivedItem(po_item_id=item.po_item_id, quantity=Decimal(arrived))
@@ -439,7 +427,7 @@ class _History:
             ],
         )
         receipt = goods_receipts.receive(self.session, keeper, order.po_id, uuid4().hex, data)
-        self.now += timedelta(hours=3)
+        self.clock.now += timedelta(hours=3)
         rejected = dict(zip((code for code, *_ in past.lines), delivery.rejected, strict=False))
         results = [
             InspectedItem(
@@ -455,7 +443,7 @@ class _History:
             reason = past.closed_because or (delivery.reason and "Not needed any more")
             officer = self.people[OFFICER]
             purchase_orders.close(self.session, officer, order.po_id, EndRequest(reason=reason))
-            self.session.get(PurchaseOrder, order.po_id).ended_at = self.now
+            self.session.get(PurchaseOrder, order.po_id).ended_at = self.clock.now
             self.session.commit()
 
 

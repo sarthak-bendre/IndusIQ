@@ -51,6 +51,8 @@ Code = Annotated[
 AsText = PlainSerializer(plain_number, return_type=str, when_used="json")
 Money = Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=4), AsText]
 Quantity = Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=3), AsText]
+# May be below zero.
+Difference = Annotated[Decimal, AsText]
 # For amounts that cannot be zero, such as a pack size.
 PositiveQuantity = Annotated[Quantity, Field(gt=0)]
 SearchText = Annotated[str | None, Query(max_length=120), AfterValidator(lambda s: (s or "").strip() or None)]

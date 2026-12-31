@@ -86,6 +86,16 @@ export function dayBefore(day) {
   return date.toISOString().slice(0, 10);
 }
 
+/** So many days from today: "2027-01-05". */
+export function daysFromNow(count) {
+  const date = new Date(today());
+  date.setUTCDate(date.getUTCDate() + count);
+  return date.toISOString().slice(0, 10);
+}
+
+/** How many days ago a calendar day was. */
+export const daysSince = (day) => Math.round((new Date(today()) - new Date(day)) / 86_400_000);
+
 export function formatDays(count) {
   return `${count} ${count === 1 ? 'day' : 'days'}`;
 }

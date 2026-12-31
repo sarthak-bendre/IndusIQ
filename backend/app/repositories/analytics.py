@@ -27,26 +27,6 @@ def _total(amount, type_=MONEY):
 # Stock
 
 
-def low_stock(session: Session, page: PageRequest) -> tuple[list[Row], int]:
-    """The emptiest first, compared with its level."""
-    query = (
-        select(
-            Material.material_id,
-            Material.material_code,
-            Material.material_name,
-            Material.unit,
-            STOCK.quantity_on_hand,
-            STOCK.quantity_reserved,
-            STOCK.quantity_available,
-            STOCK.low_stock_level,
-        )
-        .join(MATERIAL_STOCK, STOCK.material_id == Material.material_id)
-        .where(STOCK.is_low == 1)
-        .order_by(STOCK.quantity_available / STOCK.low_stock_level, Material.material_code)
-    )
-    return fetch_rows(session, query, page)
-
-
 def stock_value_now(session: Session) -> Decimal:
     return session.scalar(select(_total(STOCK.stock_value)))
 

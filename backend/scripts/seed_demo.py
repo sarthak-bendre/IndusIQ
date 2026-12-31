@@ -83,6 +83,7 @@ from app.services import (
 )
 from scripts.sample_history import OLD_STORE, add_history
 from scripts.sample_people import OFFICER, PEOPLE, PLANNER, STOREKEEPER, sample_user
+from scripts.sample_planning import add_cases
 
 # code, name, unit, standard cost, safety stock
 MATERIALS = {
@@ -704,6 +705,7 @@ def seed(session: Session) -> dict[str, int]:
     added["orders"], added["deliveries"] = _seed_orders(session, new_requisitions)
     added["products"], added["BOM versions"] = _seed_products(session)
     added["production plans"] = _seed_plans(session)
+    added["planning examples"], added["orders for them"] = add_cases(session)
     added["company name"] = _seed_company(session)
     return added
 
