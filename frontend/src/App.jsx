@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router';
+import { Route, Routes } from 'react-router';
 
 import LoginPage from './auth/LoginPage.jsx';
 import ProtectedRoute from './auth/ProtectedRoute.jsx';
@@ -10,6 +10,14 @@ import RolesPage from './features/admin/RolesPage.jsx';
 import SettingsPage from './features/admin/SettingsPage.jsx';
 import UsersPage from './features/admin/UsersPage.jsx';
 import ApprovalRulesPage from './features/admin/ApprovalRulesPage.jsx';
+import { CAN_VIEW_REPORTS, CAN_VIEW_SCORES, CAN_VIEW_SPEND } from './features/analytics/access.js';
+import AnalyticsLayout, { AnalyticsStart } from './features/analytics/AnalyticsLayout.jsx';
+import DashboardPage from './features/analytics/DashboardPage.jsx';
+import ScorecardPage from './features/analytics/ScorecardPage.jsx';
+import ScoresPage from './features/analytics/ScoresPage.jsx';
+import SpendingPage from './features/analytics/SpendingPage.jsx';
+import StockReportPage from './features/analytics/StockReportPage.jsx';
+import LowStockPage from './features/inventory/LowStockPage.jsx';
 import MovementsPage from './features/inventory/MovementsPage.jsx';
 import StockLayout from './features/inventory/StockLayout.jsx';
 import StockPage from './features/inventory/StockPage.jsx';
@@ -60,12 +68,12 @@ export default function App() {
         <Route path="status" element={<SystemStatusPage />} />
 
         <Route element={<ProtectedRoute />}>
-          {/* The dashboard takes over "/" in Phase 8. */}
-          <Route index element={<Navigate to="/account" replace />} />
+          <Route index element={<DashboardPage />} />
           <Route path="account" element={<AccountPage />} />
           <Route element={<ProtectedRoute anyOf={['stock.view']} />}>
             <Route path="inventory" element={<StockLayout />}>
               <Route index element={<StockPage />} />
+              <Route path="low" element={<LowStockPage />} />
               <Route path="movements" element={<MovementsPage />} />
             </Route>
           </Route>
@@ -126,6 +134,19 @@ export default function App() {
           <Route element={<ProtectedRoute anyOf={CAN_VIEW_SUPPLIERS} />}>
             <Route path="suppliers" element={<SuppliersPage />} />
             <Route path="suppliers/:supplierId" element={<SupplierPage />} />
+          </Route>
+          <Route element={<ProtectedRoute anyOf={CAN_VIEW_REPORTS} />}>
+            <Route path="analytics" element={<AnalyticsLayout />}>
+              <Route index element={<AnalyticsStart />} />
+              <Route element={<ProtectedRoute anyOf={CAN_VIEW_SPEND} />}>
+                <Route path="stock" element={<StockReportPage />} />
+                <Route path="spending" element={<SpendingPage />} />
+              </Route>
+              <Route element={<ProtectedRoute anyOf={CAN_VIEW_SCORES} />}>
+                <Route path="suppliers" element={<ScoresPage />} />
+                <Route path="suppliers/:supplierId" element={<ScorecardPage />} />
+              </Route>
+            </Route>
           </Route>
           <Route path="admin" element={<AdminLayout />}>
             <Route index element={<AdminStart />} />

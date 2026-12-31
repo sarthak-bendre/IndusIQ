@@ -20,6 +20,7 @@ from app.repositories.inventory import find_mismatches, find_wrong_reservations
 from app.schemas.common import PageRequest
 from app.services import suppliers
 from app.services.shortages import list_shortages
+from scripts.sample_history import ORDERS as PAST_ORDERS
 from scripts.seed_demo import (
     COUNTS,
     ISSUES,
@@ -342,6 +343,7 @@ def test_the_sample_data_is_complete_and_can_be_run_twice(db):
             "BOM versions": sum(len(versions) for *_, versions in PRODUCTS),
             "production plans": len(PLANS),
             "company name": 1,
+            "orders of the last half year": len(PAST_ORDERS),
         }
         assert set(seed(session).values()) == {0}
         assert find_mismatches(session) == []

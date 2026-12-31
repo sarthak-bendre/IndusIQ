@@ -36,6 +36,8 @@ const COLUMNS = [
     render: (order) => formatDate(order.expected_date),
   },
 ];
+const [ALL, ...EACH] = statusOptions(ORDER_STATUSES);
+const STATUSES = [ALL, { value: 'open', label: 'Something is still to come' }, ...EACH];
 const VALUE = { header: 'Value', isNumber: true, render: ({ total_value: value }) => formatMoney(value) };
 const STATUS = {
   header: 'Status',
@@ -66,7 +68,7 @@ export default function OrdersPage() {
           value={filters.search}
           onSearch={(search) => setFilters({ search })}
         />
-        <FormField label="Status" options={statusOptions(ORDER_STATUSES)} {...bind('status')} />
+        <FormField label="Status" options={STATUSES} {...bind('status')} />
         <FormField
           label="Delivery date"
           options={[

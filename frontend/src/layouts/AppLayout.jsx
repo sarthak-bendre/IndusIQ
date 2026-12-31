@@ -4,19 +4,23 @@ import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router';
 
 import { useAuth } from '../auth/authContext.js';
 import ErrorMessage from '../components/ErrorMessage.jsx';
+import { CAN_VIEW_REPORTS } from '../features/analytics/access.js';
 import { CAN_VIEW_MATERIALS, CAN_VIEW_SUPPLIERS } from '../features/masterdata/access.js';
 import { CAN_VIEW_ORDERS } from '../features/procurement/access.js';
 import { CAN_VIEW_PRODUCTION } from '../features/production/access.js';
 
+// Without permissions, everyone who is signed in may open it.
 const LINKS = [
+  { to: '/', label: 'Dashboard' },
   { to: '/inventory', label: 'Stock', permissions: ['stock.view'] },
   { to: '/production', label: 'Production', permissions: CAN_VIEW_PRODUCTION },
   { to: '/procurement', label: 'Procurement', permissions: CAN_VIEW_ORDERS },
   { to: '/materials', label: 'Materials', permissions: CAN_VIEW_MATERIALS },
   { to: '/warehouses', label: 'Warehouses', permissions: CAN_VIEW_MATERIALS },
   { to: '/suppliers', label: 'Suppliers', permissions: CAN_VIEW_SUPPLIERS },
+  { to: '/analytics', label: 'Reports', permissions: CAN_VIEW_REPORTS },
   { to: '/admin', label: 'Administration', permissions: ['system.manage', 'audit.view'] },
-  { to: '/status', label: 'System status' },
+  { to: '/status', label: 'System status', isPublic: true },
 ];
 
 function linkClass({ isActive }) {
@@ -30,6 +34,7 @@ export default function AppLayout() {
   const { user, can, logOut } = useAuth();
   const signOut = useMutation({ mutationFn: logOut });
   const { pathname } = useLocation();
+  const mayOpen = ({ isPublic, permissions }) => isPublic || (permissions ? can(...permissions) : user);
   const isBackOrForward = useNavigationType() === 'POP';
 
   // Saving a long form happens at its end. The next page must still open at its start. With Back and
@@ -44,15 +49,13 @@ export default function AppLayout() {
         <p className="wide-heading px-4 py-3 text-xl md:px-6 md:pt-7 md:pb-8 md:text-2xl">IndusIQ</p>
         <nav aria-label="Main" className="order-last w-full overflow-x-auto md:order-none md:flex-1">
           <ul className="flex md:block">
-            {LINKS.filter(({ permissions }) => !permissions || can(...permissions)).map(
-              ({ to, label }) => (
-                <li key={to}>
-                  <NavLink to={to} className={linkClass}>
-                    {label}
-                  </NavLink>
-                </li>
-              ),
-            )}
+            {LINKS.filter(mayOpen).map(({ to, label }) => (
+              <li key={to}>
+                <NavLink to={to} className={linkClass}>
+                  {label}
+                </NavLink>
+              </li>
+            ))}
           </ul>
         </nav>
         <div className="flex items-center gap-4 px-4 md:block md:border-t md:border-scribe/30 md:px-6 md:py-5">

@@ -2,19 +2,23 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 
 import { useAuth } from '../../auth/authContext.js';
+import Can from '../../auth/Can.jsx';
 import Button from '../../components/Button.jsx';
 import DataTable from '../../components/DataTable.jsx';
 import DetailList from '../../components/DetailList.jsx';
 import ErrorMessage from '../../components/ErrorMessage.jsx';
 import RowActions from '../../components/RowActions.jsx';
-import { useUrlFilters } from '../../lib/useUrlFilters.js';
-import { OfferDialog, RecordActiveDialog, SupplierDialog } from './dialogs.jsx';
 import { useList, useRecord } from '../../lib/records.js';
+import { useUrlFilters } from '../../lib/useUrlFilters.js';
+import SupplierScore from '../analytics/SupplierScore.jsx';
+import { CAN_VIEW_ORDERS } from '../procurement/access.js';
+import { OfferDialog, RecordActiveDialog, SupplierDialog } from './dialogs.jsx';
 import { offerColumns } from './offerColumns.jsx';
 import RecordHeader from './RecordHeader.jsx';
 
 export default function SupplierPage() {
   const { supplierId } = useParams();
+  const { can } = useAuth();
   const path = `/suppliers/${supplierId}`;
   const { data: supplier, error } = useRecord(path);
 
@@ -41,7 +45,20 @@ export default function SupplierPage() {
             ['Payment terms', supplier.payment_terms],
           ]}
         />
+        {can(...CAN_VIEW_ORDERS) && (
+          <p className="mt-4">
+            <Link
+              to={`/procurement/orders?${new URLSearchParams({ search: supplier.name })}`}
+              className="text-link"
+            >
+              Orders from this supplier
+            </Link>
+          </p>
+        )}
       </div>
+      <Can permission="supplier.view_scores">
+        <SupplierScore path={path} />
+      </Can>
       <SupplierMaterials supplier={supplier} path={`${path}/materials`} />
     </div>
   );

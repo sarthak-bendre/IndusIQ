@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from sqlalchemy.orm import sessionmaker
 
 from app.api import (
+    analytics,
     app_settings,
     approval_rules,
     audit,
@@ -46,7 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="IndusIQ API",
-        version="0.7.0",
+        version="0.8.0",
         lifespan=lifespan,
         responses={"default": {"model": ErrorResponse, "description": "Any error"}},
     )
@@ -57,6 +58,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     for module in (
         health,
         auth,
+        analytics,
         inventory,
         requisitions,
         purchase_orders,

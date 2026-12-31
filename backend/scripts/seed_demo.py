@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
-from secrets import token_urlsafe
 from uuid import uuid4
 
 from sqlalchemy import select
@@ -24,18 +23,15 @@ from app.core.errors import AppError, first_line
 from app.db.session import create_db_engine
 from app.models import (
     Approval,
+    Inventory,
     Material,
     ProductionPlan,
     PurchaseOrder,
     Requisition,
-    Role,
     Supplier,
-    User,
     Warehouse,
 )
-from app.repositories.inventory import has_balance
 from app.repositories.requisitions import DOCUMENT_TYPE
-from app.repositories.users import get_with_permissions
 from app.schemas.app_settings import AppSettings
 from app.schemas.auth import CurrentUser
 from app.schemas.common import PageRequest
@@ -72,7 +68,6 @@ from app.schemas.requisitions import (
     RequisitionStatus,
     SeenVersion,
 )
-from app.schemas.users import UserCreate
 from app.services import (
     app_settings,
     boms,
@@ -86,8 +81,8 @@ from app.services import (
     suppliers,
     warehouses,
 )
-from app.services.auth import describe
-from app.services.users import create_user
+from scripts.sample_history import OLD_STORE, add_history
+from scripts.sample_people import OFFICER, PEOPLE, PLANNER, STOREKEEPER, sample_user
 
 # code, name, unit, standard cost, safety stock
 MATERIALS = {
@@ -317,17 +312,6 @@ TRANSFERS = [
 ISSUES = [("SEA-ORG-50", "WH-PROD", "24"), ("FST-M10-40", "WH-PROD", "96")]
 # material code, warehouse, counted quantity, reason
 COUNTS = [("PNT-ENM-BLU", "WH-MAIN", "118", "Regular count, one tin had leaked")]
-
-STOREKEEPER = "Store/Warehouse Executive"
-PLANNER = "Production Planner"
-OFFICER = "Procurement Officer"
-PEOPLE = {
-    STOREKEEPER: "Ganesh Jadhav",
-    PLANNER: "Sneha Patil",
-    OFFICER: "Amol Shinde",
-    "Procurement Manager": "Madhuri Kulkarni",
-    "Finance Manager": "Shantanu Deshmukh",
-}
 
 # One requisition at each stage: who raised it, why, needed in how many days, lines, and the stage.
 # A line is: material code, quantity, supplier.
@@ -713,6 +697,7 @@ def seed(session: Session) -> dict[str, int]:
             )
             suppliers.add_material(session, None, supplier.supplier_id, offer)
             added["supplier materials"] += 1
+    added["orders of the last half year"] = _seed_history(session)
     added["stock movements"] = _seed_stock(session)
     new_requisitions = _seed_requisitions(session)
     added["requisitions"] = len(new_requisitions)
@@ -723,19 +708,37 @@ def seed(session: Session) -> dict[str, int]:
     return added
 
 
+def _seed_history(session: Session) -> int:
+    """The old store starts well filled and ends with what the new stores then count in."""
+    opening = {code: 3 * amount for code, amount in _safety_stock().items()}
+    closing = {code: Decimal(OPENING_STOCK.get(code, amount)) for code, amount in opening.items()}
+    return add_history(session, opening, closing)
+
+
+def _safety_stock() -> dict[str, Decimal]:
+    return {code: Decimal(amount) for rows in MATERIALS.values() for code, *_, amount in rows}
+
+
 def _seed_stock(session: Session) -> int:
-    """Give stock to the sample materials that never had any. Returns the number of movements."""
+    """Give stock to the sample materials that these stores never held. Returns the number of movements."""
     stores = {code: STORES.get(category, MAIN_STORE) for category, rows in MATERIALS.items() for code, *_ in rows}
-    safety = {code: Decimal(amount) for rows in MATERIALS.values() for code, *_, amount in rows}
+    safety = _safety_stock()
+    known = set(
+        session.scalars(
+            select(Inventory.material_id)
+            .join(Inventory.warehouse)
+            .where(Warehouse.warehouse_code != OLD_STORE.warehouse_code)
+        )
+    )
     new = {
         material.material_code: material.material_id
         for material in session.scalars(select(Material).where(Material.material_code.in_(stores)))
-        if material.is_active and not has_balance(session, material.material_id)
+        if material.is_active and material.material_id not in known
     }
     if not new:
         return 0
     warehouse_ids = dict(session.execute(select(Warehouse.warehouse_code, Warehouse.warehouse_id)).all())
-    user_id = _sample_user(session, STOREKEEPER).user_id
+    user_id = sample_user(session, STOREKEEPER).user_id
     changes = []
 
     def act(action, data) -> None:
@@ -812,7 +815,7 @@ def _seed_requisitions(session: Session) -> list[RequisitionOut]:
                 for code, quantity, name in lines
             ],
         )
-        requisition = requisitions.create(session, _sample_user(session, raised_by), data)
+        requisition = requisitions.create(session, sample_user(session, raised_by), data)
         if stage == "draft":
             _add_quotations(session, requisition, supplier_ids)
         else:
@@ -828,7 +831,7 @@ def _active_materials(session: Session) -> dict[str, int]:
 
 
 def _add_quotations(session: Session, requisition, supplier_ids: dict[str, int]) -> None:
-    officer = _sample_user(session, OFFICER)
+    officer = sample_user(session, OFFICER)
     for item in requisition.items:
         for name, reference, price, lead_time, minimum in QUOTATIONS[item.material_code]:
             if name in supplier_ids:
@@ -848,14 +851,14 @@ def _add_quotations(session: Session, requisition, supplier_ids: dict[str, int])
 def _decide(session: Session, requisition: RequisitionOut, stage: str) -> RequisitionOut:
     """Whoever's turn it is decides, so this also works after the approval rules were changed."""
     number, seen = requisition.requisition_id, SeenVersion(version=requisition.version)
-    current = requisitions.submit(session, _sample_user(session, OFFICER), number, seen)
+    current = requisitions.submit(session, sample_user(session, OFFICER), number, seen)
     approvals = {"submitted": 0, "rejected": 0, "waiting for finance": 1, "approved": 9}[stage]
     while approvals and current.waiting_for in PEOPLE:
-        approver = _sample_user(session, current.waiting_for)
+        approver = sample_user(session, current.waiting_for)
         current = requisitions.approve(session, approver, number, ApproveRequest(version=current.version))
         approvals -= 1
     if stage == "rejected" and current.waiting_for in PEOPLE:
-        approver = _sample_user(session, current.waiting_for)
+        approver = sample_user(session, current.waiting_for)
         data = RejectRequest(version=current.version, comment=REJECTION)
         current = requisitions.reject(session, approver, number, data)
     return current
@@ -863,7 +866,7 @@ def _decide(session: Session, requisition: RequisitionOut, stage: str) -> Requis
 
 def _seed_orders(session: Session, new_requisitions: list[RequisitionOut]) -> tuple[int, int]:
     """Order what was just approved. Returns how many orders and deliveries were added."""
-    officer = _sample_user(session, OFFICER)
+    officer = sample_user(session, OFFICER)
     warehouse_ids = dict(session.execute(select(Warehouse.warehouse_code, Warehouse.warehouse_id)).all())
     orders = deliveries = 0
     for requisition in new_requisitions:
@@ -900,7 +903,7 @@ def _seed_orders(session: Session, new_requisitions: list[RequisitionOut]) -> tu
 
 
 def _seed_delivery(session: Session, order: OrderOut, sample: SampleOrder) -> None:
-    keeper = _sample_user(session, STOREKEEPER).user_id
+    keeper = sample_user(session, STOREKEEPER).user_id
     data = GoodsReceiptCreate(
         warehouse_id=order.warehouse_id,
         received_on=date.today() - timedelta(days=sample.arrived_days_ago),
@@ -942,7 +945,7 @@ def _move_back(session: Session, order: OrderOut, sample: SampleOrder) -> None:
 
 def _seed_products(session: Session) -> tuple[int, int]:
     """Returns how many products and BOM versions were added."""
-    planner = _sample_user(session, PLANNER)
+    planner = sample_user(session, PLANNER)
     material_ids = _active_materials(session)
     new_products = new_versions = 0
     for code, name, versions in PRODUCTS:
@@ -972,7 +975,7 @@ def _seed_products(session: Session) -> tuple[int, int]:
 
 def _seed_plans(session: Session) -> int:
     """Take each new plan as far as its stage says, or as far as the stock allows."""
-    planner = _sample_user(session, PLANNER)
+    planner = sample_user(session, PLANNER)
     found = products.list_products(session, PageRequest(page=1, page_size=100), "product_code", None, True)
     product_ids = {product.product_code: product.product_id for product in found.items}
     added = 0
@@ -1011,7 +1014,7 @@ def _produce(
     if stage == "reserved" or "start" not in plan.actions:
         return
     production_plans.start(session, planner, number)
-    keeper = _sample_user(session, STOREKEEPER)
+    keeper = sample_user(session, STOREKEEPER)
     # A plan in progress got its small parts. The castings are still in the yard.
     items = [
         IssuedItem(
@@ -1043,21 +1046,6 @@ def _seed_company(session: Session) -> int:
     names = COMPANY.model_dump(include={"company_name", "company_address"})
     app_settings.replace(session, None, current.model_copy(update=names))
     return 1
-
-
-def _sample_user(session: Session, role_name: str) -> CurrentUser:
-    """Every movement and approval names a person, so the sample needs some.
-
-    Nobody knows the passwords of these accounts. An administrator can set one to sign in as them.
-    """
-    name = PEOPLE[role_name]
-    email = f"{name.lower().replace(' ', '.')}@example.com"
-    user_id = session.scalar(select(User.user_id).where(User.email == email))
-    if user_id is None:
-        role_id = session.scalar(select(Role.role_id).where(Role.role_name == role_name))
-        data = UserCreate(name=f"{name} (demo)", email=email, role_id=role_id, password=token_urlsafe(32))
-        user_id = create_user(session, None, data).user_id
-    return describe(get_with_permissions(session, user_id))
 
 
 def _add(session: Session, create):

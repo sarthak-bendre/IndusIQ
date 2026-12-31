@@ -1,4 +1,14 @@
-import { dayBefore, formatChange, formatMoney, formatQuantity, oneUnit } from './format.js';
+import {
+  dayBefore,
+  formatChange,
+  formatMoney,
+  formatMonth,
+  formatPercent,
+  formatQuantity,
+  formatRupees,
+  formatShortRupees,
+  oneUnit,
+} from './format.js';
 
 test('money uses Indian grouping and keeps every digit', () => {
   expect(formatMoney('1450')).toBe('₹1,450.00');
@@ -19,4 +29,15 @@ test('the day before crosses months and years', () => {
   expect(dayBefore('2027-01-20')).toBe('2027-01-19');
   expect(dayBefore('2027-01-01')).toBe('2026-12-31');
   expect(dayBefore('2028-03-01')).toBe('2028-02-29');
+});
+
+test('totals leave out the paise, and the scale of a chart counts in lakh', () => {
+  expect(formatRupees('1677490.70')).toBe('₹16,77,491');
+  expect(formatShortRupees(450000)).toBe('₹4.5L');
+});
+
+test('percentages and months', () => {
+  expect(formatPercent('72.20')).toBe('72.2%');
+  expect(formatPercent(null)).toBe(null);
+  expect(formatMonth('2026-12-01')).toBe('Dec 2026');
 });

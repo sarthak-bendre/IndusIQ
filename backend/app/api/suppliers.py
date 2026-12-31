@@ -3,8 +3,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 
 from app.api.access import require_permission
+from app.api.analytics import ScoreReader
 from app.core.permissions import PermissionCode
 from app.db.session import SessionDep
+from app.schemas.analytics import DueOrder, InspectedGoods, PeriodDep, SupplierPerformance
 from app.schemas.auth import CurrentUser
 from app.schemas.common import Page, PageDep, SearchText
 from app.schemas.master_data import (
@@ -16,7 +18,7 @@ from app.schemas.master_data import (
     SupplierSort,
     SupplierUpdate,
 )
-from app.services import suppliers
+from app.services import analytics, supplier_scores, suppliers
 
 router = APIRouter(prefix="/suppliers", tags=["Suppliers"])
 
@@ -112,3 +114,27 @@ def deactivate_supplier_material(
     user: OfferEditor, session: SessionDep, supplier_id: int, material_id: int
 ) -> SupplierMaterialOut:
     return suppliers.set_material_active(session, user, supplier_id, material_id, is_active=False)
+
+
+@router.get("/{supplier_id}/performance")
+def get_performance(
+    _user: ScoreReader, session: SessionDep, supplier_id: int, period: PeriodDep
+) -> SupplierPerformance:
+    """The score with its parts, weights, dates and the number of orders it comes from."""
+    return supplier_scores.get_performance(session, supplier_id, period)
+
+
+@router.get("/{supplier_id}/performance/orders")
+def list_due_orders(
+    _user: ScoreReader, session: SessionDep, supplier_id: int, period: PeriodDep, page: PageDep
+) -> Page[DueOrder]:
+    """What delivery and reliability are worked out from, the latest first."""
+    return supplier_scores.list_due_orders(session, supplier_id, period, page)
+
+
+@router.get("/{supplier_id}/performance/goods")
+def list_inspected_goods(
+    user: ScoreReader, session: SessionDep, supplier_id: int, period: PeriodDep, page: PageDep
+) -> Page[InspectedGoods]:
+    """What quality and cost are worked out from, the latest first."""
+    return analytics.list_goods_of_supplier(session, user, supplier_id, period, page)

@@ -2,6 +2,7 @@
 
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
 from uuid import uuid4
 
 import pytest
@@ -18,6 +19,11 @@ from app.services.users import create_user
 from scripts.setup_database import TEST_APP, TEST_OWNER
 
 PASSWORD = "correct horse battery"
+REQUISITIONS = "/api/procurement/requisitions"
+ORDERS = "/api/procurement/purchase-orders"
+RECEIPTS = "/api/procurement/receipts"
+NEXT_WEEK = str(date.today() + timedelta(days=7))
+TODAY = str(date.today())
 
 
 def unique(prefix):
@@ -40,6 +46,10 @@ def refusal(response):
 def fields_of(response):
     assert response.status_code == 422, response.text
     return error_of(response)["fields"]
+
+
+def send(browser, order):
+    return ok(browser.post(f"{ORDERS}/{order['po_id']}/send", json={"version": order["version"]}))
 
 
 def together(*calls):
@@ -247,5 +257,125 @@ def approve(officer, manager, finance):
             if current["waiting_for"]:
                 current = ok(browser.post(f"{path}/approve", json={"version": current["version"]}))
         return current
+
+    return run
+
+
+# From an approved requisition to inspected goods
+
+
+@pytest.fixture(scope="module")
+def shared():
+    """Records that many tests use but none of them changes."""
+    return {}
+
+
+@pytest.fixture
+def warehouse_id(shared, admin):
+    if "warehouse_id" not in shared:
+        data = {"warehouse_code": unique("WH"), "warehouse_name": "Chakan store", "location": "Chakan"}
+        shared["warehouse_id"] = ok(admin.post("/api/warehouses", json=data))["warehouse_id"]
+    return shared["warehouse_id"]
+
+
+@pytest.fixture
+def supplier_id(shared, new_supplier):
+    if "supplier_id" not in shared:
+        shared["supplier_id"] = new_supplier()
+    return shared["supplier_id"]
+
+
+@pytest.fixture
+def approved(officer, approve, new_material, supplier_id):
+    """An approved requisition. Each line is a quantity and a price, and perhaps a unit."""
+
+    def create(*lines, supplier_id=supplier_id):
+        items = [
+            {
+                "material_id": new_material(unit=unit[0] if unit else "pcs")["material_id"],
+                "quantity": quantity,
+                "estimated_unit_price": price,
+                "preferred_supplier_id": supplier_id,
+            }
+            for quantity, price, *unit in lines or [("60", "310")]
+        ]
+        data = {"justification": "Below the safety stock", "items": items}
+        return approve(ok(officer.post(REQUISITIONS, json=data)))
+
+    return create
+
+
+@pytest.fixture
+def order_data(supplier_id, warehouse_id):
+    """An order for everything that is approved, unless changed."""
+
+    def build(requisition, quantities=None, price=None, **changes):
+        lines = zip(requisition["items"], quantities or [None] * len(requisition["items"]), strict=True)
+        return {
+            "requisition_id": requisition["requisition_id"],
+            "supplier_id": supplier_id,
+            "warehouse_id": warehouse_id,
+            "expected_date": NEXT_WEEK,
+            "items": [
+                {
+                    "req_item_id": item["req_item_id"],
+                    "quantity": quantity or item["quantity"],
+                    "unit_price": price or item["estimated_unit_price"],
+                }
+                for item, quantity in lines
+                if quantity != "0"
+            ],
+            **changes,
+        }
+
+    return build
+
+
+@pytest.fixture
+def draft_order(officer, order_data):
+    def create(requisition, *args, **changes):
+        return ok(officer.post(ORDERS, json=order_data(requisition, *args, **changes)))
+
+    return create
+
+
+@pytest.fixture
+def sent_order(officer, approved, draft_order):
+    """A sent order for one new requisition with these lines."""
+
+    def create(*lines):
+        return send(officer, draft_order(approved(*lines)))
+
+    return create
+
+
+@pytest.fixture
+def receive(store, warehouse_id):
+    """Record a delivery of these quantities, line by line. Returns the response."""
+
+    def run(order, *quantities, browser=store, key=None, **changes):
+        items = [
+            {"po_item_id": item["po_item_id"], "quantity": quantity}
+            for item, quantity in zip(order["items"], quantities, strict=False)
+            if quantity != "0"
+        ]
+        data = {"warehouse_id": warehouse_id, "received_on": TODAY, "items": items, **changes}
+        path = f"{ORDERS}/{order['po_id']}/receipts"
+        return browser.post(path, json=data, headers={"Idempotency-Key": key or uuid4().hex})
+
+    return run
+
+
+@pytest.fixture
+def inspect(store):
+    """Accept these quantities, line by line. Returns the response."""
+
+    def run(receipt, *accepted, reason="Rust on the races", browser=store, key=None):
+        items = [
+            {"receipt_item_id": item["receipt_item_id"], "accepted_quantity": quantity, "reason": reason}
+            for item, quantity in zip(receipt["items"], accepted, strict=False)
+        ]
+        path = f"{RECEIPTS}/{receipt['receipt_id']}/inspect"
+        return browser.post(path, json={"items": items}, headers={"Idempotency-Key": key or uuid4().hex})
 
     return run

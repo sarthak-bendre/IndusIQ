@@ -16,7 +16,7 @@ export default function Tabs({ label, tabs }) {
     <nav aria-label={label} className="mb-8 border-b border-steel">
       <ul className="-mb-px flex gap-7">
         {tabs.map(({ to, label: text, end = true }) => (
-          <li key={to}>
+          <li key={text}>
             <NavLink to={to} end={end} className={tabClass}>
               {text}
             </NavLink>

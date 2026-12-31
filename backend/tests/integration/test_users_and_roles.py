@@ -14,7 +14,12 @@ from tests.integration.conftest import PASSWORD
 pytestmark = pytest.mark.integration
 
 PUBLIC = {"/api/health", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout"}
-ANY_USER = {"/api/auth/me"}
+ANY_USER = {"/api/auth/me", "/api/analytics/dashboard"}
+
+
+def is_report(path):
+    """What a Management Viewer is there for: the reports and the supplier scores."""
+    return path.startswith("/api/analytics/") or "/performance" in path
 
 
 @pytest.fixture
@@ -76,6 +81,9 @@ def test_a_viewer_gets_403_from_every_protected_endpoint_and_it_is_recorded(clie
         if path in PUBLIC | ANY_USER:
             continue
         response = viewer.request(method, fill_in(path))
+        if is_report(path):
+            assert (method, response.status_code) in {("GET", 200), ("GET", 404)}, path
+            continue
         assert response.status_code == 403, (method, path)
         assert error_of(response)["code"] == "not_allowed"
 

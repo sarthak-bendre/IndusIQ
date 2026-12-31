@@ -55,7 +55,9 @@ def search(session: Session, page: PageRequest, filters: OrderFilter) -> tuple[l
     )
     if filters.search:
         query = query.where(_matches(filters.search))
-    if filters.status is not None:
+    if filters.status == "open":
+        query = query.where(PurchaseOrder.status.in_(OPEN))
+    elif filters.status is not None:
         query = query.where(PurchaseOrder.status == filters.status)
     if filters.late:
         query = query.where(PurchaseOrder.status.in_(OPEN), PurchaseOrder.expected_date < utc_now().date())

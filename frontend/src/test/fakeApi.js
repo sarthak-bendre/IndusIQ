@@ -14,8 +14,8 @@ export const error = (status, code, message = code, fields = {}) => [
 ];
 
 /**
- * Answer requests without a server. Keys look like 'GET /users'; values are [status, data] or a
- * function that returns one. Returns the list of requests that were made.
+ * Answer requests without a server. Keys look like 'GET /users'; values are
+ * [status, data, headers] or a function that returns that, and headers may be left out. Returns the list of requests that were made.
  */
 export function fakeApi(answers) {
   const requests = [];
@@ -29,8 +29,8 @@ export function fakeApi(answers) {
       body: config.data && JSON.parse(config.data),
     });
     const answer = answers[name];
-    const [status, data] = (typeof answer === 'function' ? await answer(config) : answer) ?? error(404, 'not_found');
-    const response = { status, data, headers: {}, config };
+    const [status, data, headers = {}] = (typeof answer === 'function' ? await answer(config) : answer) ?? error(404, 'not_found');
+    const response = { status, data, headers, config };
     if (status >= 400) throw new AxiosError('Request failed', null, config, null, response);
     return response;
   };

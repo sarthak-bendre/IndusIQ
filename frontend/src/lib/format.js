@@ -13,6 +13,27 @@ export function formatMoney(value) {
   return rupees.format(value);
 }
 
+const wholeRupees = new Intl.NumberFormat('en-IN', {
+  style: 'currency',
+  currency: 'INR',
+  maximumFractionDigits: 0,
+});
+const shortRupees = new Intl.NumberFormat('en-IN', {
+  style: 'currency',
+  currency: 'INR',
+  notation: 'compact',
+  maximumFractionDigits: 1,
+});
+
+/** For totals, where nobody needs the paise: "₹16,77,491". */
+export const formatRupees = (value) => wholeRupees.format(value);
+
+/** For the scale of a chart: "₹3.5L" is 3.5 lakh. */
+export const formatShortRupees = (value) => shortRupees.format(value);
+
+/** "97.8%". Empty stays empty. */
+export const formatPercent = (value) => (value === null ? null : `${Number(value)}%`);
+
 const ONE = { pcs: 'piece', m: 'metre', 'sq m': 'square metre', l: 'litre' };
 
 /** "piece" for pcs, as in "₹180.00 per piece". */
@@ -46,6 +67,11 @@ const day = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' });
 export function formatDate(date) {
   return day.format(new Date(date.length === 10 ? `${date}T00:00` : date));
 }
+
+const month = new Intl.DateTimeFormat('en-IN', { month: 'short', year: 'numeric' });
+
+/** "Dec 2026" for any day of that month. */
+export const formatMonth = (date) => month.format(new Date(`${date}T00:00`));
 
 /** The local calendar day, as a date field needs it: "2026-12-30". */
 export function today() {

@@ -66,7 +66,9 @@ class EndRequest(BaseModel):
 
 class OrderFilter(BaseModel):
     search: SearchText = None
-    status: OrderStatus | None = None
+    status: OrderStatus | Literal["open"] | None = Field(
+        None, description="open: the supplier has it, and something is still to come"
+    )
     late: bool = Field(False, description="Only orders whose expected date has passed")
     requisition_id: int | None = None
     sort: OrderSort = "-created_at"

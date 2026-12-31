@@ -11,6 +11,8 @@
   --color-layout: #2a2b7a;
   --color-layout-deep: #1f205e;
   --color-scribe: #c9cbf2;
+  /* Layout blue is too dark to compare the length of bars. */
+  --color-chart: #4a4cc0;
   --color-steel: #cfd6dd;
   --color-floor: #eef1f4;
   --color-ink: #1c1d3b;

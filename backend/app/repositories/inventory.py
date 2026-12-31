@@ -1,7 +1,7 @@
 from collections.abc import Collection
 from decimal import Decimal
 
-from sqlalchemy import func, select, union_all
+from sqlalchemy import func, or_, select, union_all
 from sqlalchemy.orm import Session, contains_eager, joinedload
 
 from app.db.types import QUANTITY
@@ -57,11 +57,13 @@ def has_balance(session: Session, material_id: int) -> bool:
 
 
 def _balances():
+    """Without the empty ones in closed warehouses, where nothing will ever arrive again."""
     return (
         select(Inventory)
         .join(Inventory.material)
         .join(Inventory.warehouse)
         .options(contains_eager(Inventory.material), contains_eager(Inventory.warehouse))
+        .where(or_(Inventory.quantity_on_hand > 0, Warehouse.is_active))
     )
 
 
@@ -115,7 +117,7 @@ def search_movements(
         query = query.where(StockMovement.created_at >= filters.created_from)
     if filters.created_before is not None:
         query = query.where(StockMovement.created_at < filters.created_before)
-    return fetch_page(session, query, page, "-newest", {"newest": StockMovement.movement_id})
+    return fetch_page(session, query, page, "-newest", {"newest": StockMovement.created_at})
 
 
 def find_mismatches(session: Session) -> list[tuple[int, int]]:

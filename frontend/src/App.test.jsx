@@ -66,16 +66,21 @@ describe('signing in', () => {
   test('continues an earlier session after a page reload', async () => {
     fakeApi({ 'POST /auth/refresh': session(VIEWER) });
     openApp('/');
-    await title('Ketan Deshpande');
+    await title('Dashboard');
   });
 });
 
 describe('signing out', () => {
-  test('returns to the login page', async () => {
-    fakeApi({ 'POST /auth/refresh': session(VIEWER), 'POST /auth/logout': [204] });
+  test('returns to the login page, and the next person starts at the dashboard', async () => {
+    fakeApi({
+      'POST /auth/refresh': session(VIEWER),
+      'POST /auth/logout': [204],
+      'POST /auth/login': session(ADMIN),
+    });
     openApp('/account');
     await click('Sign out');
-    await title('Sign in');
+    await signIn();
+    await title('Dashboard');
   });
 
   test('says so when it did not work, because the session is still open', async () => {

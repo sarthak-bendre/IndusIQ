@@ -6,6 +6,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.errors import invalid_field
 from app.models import AppSetting
 from app.schemas.app_settings import AppSettings
 from app.schemas.common import plain_number
@@ -19,6 +20,10 @@ def get(session: Session) -> AppSettings:
 
 def replace(session: Session, actor_id: int | None, new: AppSettings) -> AppSettings:
     """Scripts pass None as the user."""
+    weights = [value for name, value in new if name.startswith("score_weight_")]
+    if sum(weights) != 100:
+        message = f"The four weights must add up to 100. These add up to {plain_number(sum(weights))}."
+        raise invalid_field("score_weight_reliability", message)
     rows = {
         row.setting_name: row
         for row in session.scalars(select(AppSetting).order_by(AppSetting.setting_name).with_for_update())

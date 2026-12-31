@@ -524,7 +524,13 @@ test('the printed order names both companies and has no menu', async () => {
 });
 
 test('the administrator enters the company and the allowed extra', async () => {
-  const settings = { company_name: null, company_address: null, over_receipt_percent: '0' };
+  const weights = {
+    score_weight_delivery: '35',
+    score_weight_quality: '30',
+    score_weight_cost: '20',
+    score_weight_reliability: '15',
+  };
+  const settings = { company_name: null, company_address: null, over_receipt_percent: '0', ...weights };
   const requests = api(ADMIN, DRAFT, { 'GET /settings': [200, settings], 'PUT /settings': [200, settings] });
   openApp('/admin/settings');
   await user.type(await screen.findByLabelText('Company name'), 'Torna Pumps');
@@ -538,6 +544,7 @@ test('the administrator enters the company and the allowed extra', async () => {
       company_name: 'Torna Pumps',
       company_address: null,
       over_receipt_percent: '2.5',
+      ...weights,
     }),
   );
 });

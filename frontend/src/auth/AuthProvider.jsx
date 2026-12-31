@@ -8,6 +8,8 @@ const SIGNED_OUT = 'signed-out';
 
 export default function AuthProvider({ children }) {
   const [user, setUser] = useState(undefined);
+  // True after signing out on purpose, not when a session has expired.
+  const [hasSignedOut, setHasSignedOut] = useState(false);
   const userId = useRef(null);
   const otherTabs = useRef(null);
   const queryClient = useQueryClient();
@@ -28,21 +30,28 @@ export default function AuthProvider({ children }) {
     refreshSession().catch(() => changeUser(null));
 
     otherTabs.current = new BroadcastChannel('indusiq-session');
-    otherTabs.current.onmessage = ({ data }) => data === SIGNED_OUT && endSession();
+    otherTabs.current.onmessage = ({ data }) => {
+      if (data !== SIGNED_OUT) return;
+      setHasSignedOut(true);
+      endSession();
+    };
     return () => otherTabs.current.close();
   }, [changeUser]);
 
   const value = useMemo(
     () => ({
       user,
+      hasSignedOut,
       can: (...permissions) => permissions.some((code) => user?.permissions.includes(code)),
       async logIn(credentials) {
         const { data } = await client.post('/auth/login', credentials, { isAuthCall: true });
+        setHasSignedOut(false);
         startSession(data);
       },
       async logOut() {
         // If this fails the cookie still works, so stay signed in and let the caller say so.
         await client.post('/auth/logout', null, { isAuthCall: true });
+        setHasSignedOut(true);
         endSession();
         otherTabs.current.postMessage(SIGNED_OUT);
       },
@@ -51,7 +60,7 @@ export default function AuthProvider({ children }) {
         changeUser(data);
       },
     }),
-    [user, changeUser],
+    [user, hasSignedOut, changeUser],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;

@@ -10,132 +10,22 @@ from app.models import PurchaseOrder
 from app.repositories import goods_receipts as receipt_repository
 from app.repositories import purchase_orders as order_repository
 from app.repositories.inventory import find_mismatches
-from tests.integration.conftest import error_of, fields_of, ok, refusal, together, unique
+from tests.integration.conftest import (
+    NEXT_WEEK,
+    ORDERS,
+    RECEIPTS,
+    REQUISITIONS,
+    TODAY,
+    error_of,
+    fields_of,
+    ok,
+    refusal,
+    send,
+    together,
+    unique,
+)
 
 pytestmark = pytest.mark.integration
-
-REQUISITIONS = "/api/procurement/requisitions"
-ORDERS = "/api/procurement/purchase-orders"
-RECEIPTS = "/api/procurement/receipts"
-NEXT_WEEK = str(date.today() + timedelta(days=7))
-TODAY = str(date.today())
-
-
-@pytest.fixture(scope="module")
-def shared():
-    """Records that many tests use but none of them changes."""
-    return {}
-
-
-@pytest.fixture
-def warehouse_id(shared, admin):
-    if "warehouse_id" not in shared:
-        data = {"warehouse_code": unique("WH"), "warehouse_name": "Chakan store", "location": "Chakan"}
-        shared["warehouse_id"] = ok(admin.post("/api/warehouses", json=data))["warehouse_id"]
-    return shared["warehouse_id"]
-
-
-@pytest.fixture
-def supplier_id(shared, new_supplier):
-    if "supplier_id" not in shared:
-        shared["supplier_id"] = new_supplier()
-    return shared["supplier_id"]
-
-
-@pytest.fixture
-def approved(officer, approve, new_material, supplier_id):
-    """An approved requisition. Each line is a quantity and a price, and perhaps a unit."""
-
-    def create(*lines, supplier_id=supplier_id):
-        items = [
-            {
-                "material_id": new_material(unit=unit[0] if unit else "pcs")["material_id"],
-                "quantity": quantity,
-                "estimated_unit_price": price,
-                "preferred_supplier_id": supplier_id,
-            }
-            for quantity, price, *unit in lines or [("60", "310")]
-        ]
-        data = {"justification": "Below the safety stock", "items": items}
-        return approve(ok(officer.post(REQUISITIONS, json=data)))
-
-    return create
-
-
-@pytest.fixture
-def order_data(supplier_id, warehouse_id):
-    """An order for everything that is approved, unless changed."""
-
-    def build(requisition, quantities=None, price=None, **changes):
-        lines = zip(requisition["items"], quantities or [None] * len(requisition["items"]), strict=True)
-        return {
-            "requisition_id": requisition["requisition_id"],
-            "supplier_id": supplier_id,
-            "warehouse_id": warehouse_id,
-            "expected_date": NEXT_WEEK,
-            "items": [
-                {
-                    "req_item_id": item["req_item_id"],
-                    "quantity": quantity or item["quantity"],
-                    "unit_price": price or item["estimated_unit_price"],
-                }
-                for item, quantity in lines
-                if quantity != "0"
-            ],
-            **changes,
-        }
-
-    return build
-
-
-@pytest.fixture
-def draft_order(officer, order_data):
-    def create(requisition, *args, **changes):
-        return ok(officer.post(ORDERS, json=order_data(requisition, *args, **changes)))
-
-    return create
-
-
-@pytest.fixture
-def sent_order(officer, approved, draft_order):
-    """A sent order for one new requisition with these lines."""
-
-    def create(*lines):
-        return send(officer, draft_order(approved(*lines)))
-
-    return create
-
-
-@pytest.fixture
-def receive(store, warehouse_id):
-    """Record a delivery of these quantities, line by line. Returns the response."""
-
-    def run(order, *quantities, browser=store, key=None, **changes):
-        items = [
-            {"po_item_id": item["po_item_id"], "quantity": quantity}
-            for item, quantity in zip(order["items"], quantities, strict=False)
-            if quantity != "0"
-        ]
-        data = {"warehouse_id": warehouse_id, "received_on": TODAY, "items": items, **changes}
-        path = f"{ORDERS}/{order['po_id']}/receipts"
-        return browser.post(path, json=data, headers={"Idempotency-Key": key or uuid4().hex})
-
-    return run
-
-
-@pytest.fixture
-def inspect(store):
-    """Accept these quantities, line by line. Returns the response."""
-
-    def run(receipt, *accepted, reason="Rust on the races", browser=store, key=None):
-        items = [
-            {"receipt_item_id": item["receipt_item_id"], "accepted_quantity": quantity, "reason": reason}
-            for item, quantity in zip(receipt["items"], accepted, strict=False)
-        ]
-        path = f"{RECEIPTS}/{receipt['receipt_id']}/inspect"
-        return browser.post(path, json={"items": items}, headers={"Idempotency-Key": key or uuid4().hex})
-
-    return run
 
 
 @pytest.fixture
@@ -148,10 +38,6 @@ def set_over_receipt(admin):
 
     yield change
     change("0")
-
-
-def send(browser, order):
-    return ok(browser.post(f"{ORDERS}/{order['po_id']}/send", json={"version": order["version"]}))
 
 
 def end(browser, action, order, reason=None):
@@ -736,8 +622,19 @@ def test_the_printed_order_names_both_companies(admin, officer, new_supplier, ap
     assert document["order"]["items"][0]["value"] == "18600"
     # Blank means not set.
     cleared = ok(admin.put("/api/settings", json={**company, "company_name": " "}))
-    assert cleared == {"company_name": None, "company_address": "MIDC Chakan, Pune", "over_receipt_percent": "0"}
+    assert (cleared["company_name"], cleared["company_address"]) == (None, "MIDC Chakan, Pune")
     ok(admin.put("/api/settings", json=before))
+
+
+def test_open_orders_can_be_listed(sent_order, receive, inspect, draft_order, approved, officer):
+    sent, partly, complete = sent_order(), sent_order(("60", "310")), sent_order(("60", "310"))
+    draft = draft_order(approved())
+    ok(receive(partly, "10"))
+    ok(inspect(ok(receive(complete, "60")), "60"))
+    found = ok(officer.get(ORDERS, params={"status": "open", "page_size": 100}))["items"]
+    ids = {each["po_id"] for each in found}
+    assert {sent["po_id"], partly["po_id"]} <= ids
+    assert not {complete["po_id"], draft["po_id"]} & ids
 
 
 def test_only_the_administrator_changes_settings(admin, officer, store):

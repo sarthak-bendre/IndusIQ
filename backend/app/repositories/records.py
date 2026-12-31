@@ -3,7 +3,7 @@
 import re
 from collections.abc import Mapping
 
-from sqlalchemy import ColumnElement, Select, func, inspect, or_, select
+from sqlalchemy import ColumnElement, Row, Select, func, inspect, or_, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.db.base import Base
@@ -42,9 +42,15 @@ def fetch_page(
     sort_columns: Mapping[str, ColumnElement],
 ) -> tuple[list, int]:
     """Return one page of rows and the total. A "-" before the sort name means descending."""
-    total = session.scalar(select(func.count()).select_from(query.order_by(None).subquery()))
     column = sort_columns[sort.removeprefix("-")]
     # The key decides between equal values, so no row appears on two pages.
-    key = inspect(query.column_descriptions[0]["entity"]).primary_key[0]
-    query = query.order_by(column.desc() if sort.startswith("-") else column, key)
-    return list(session.scalars(query.offset(page.offset).limit(page.page_size))), total
+    order = (column, inspect(query.column_descriptions[0]["entity"]).primary_key[0])
+    query = query.order_by(*(part.desc() for part in order) if sort.startswith("-") else order)
+    rows, total = fetch_rows(session, query, page)
+    return [record for (record,) in rows], total
+
+
+def fetch_rows(session: Session, query: Select, page: PageRequest) -> tuple[list[Row], int]:
+    """One page of a query that is already sorted, and the total."""
+    total = session.scalar(select(func.count()).select_from(query.order_by(None).subquery()))
+    return list(session.execute(query.offset(page.offset).limit(page.page_size))), total

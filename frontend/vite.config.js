@@ -20,7 +20,8 @@ export default defineConfig(({ mode }) => {
       rolldownOptions: {
         output: {
           // Libraries get their own file. They change less often, so browsers can keep it longer.
-          codeSplitting: { groups: [{ name: 'libraries', test: /node_modules/ }] },
+          // Whatever only the charts need is loaded with the first chart.
+          codeSplitting: { groups: [{ name: 'libraries', test: /node_modules/, entriesAware: true }] },
         },
       },
     },
