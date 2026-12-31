@@ -283,6 +283,23 @@ def test_an_order_is_judged_when_its_day_is_over_or_it_is_complete(new_supplier,
     assert (score["orders_due"], score["orders_on_time"], score["reliability"]) == (2, 1, "50")
 
 
+def test_a_late_delivery_lowers_the_score(new_supplier, buy, officer):
+    supplier_id = new_supplier()
+    today = company_today()
+    path = f"/api/suppliers/{supplier_id}/performance"
+    for _ in range(3):
+        buy(supplier_id, "10", "180.50", str(today), (str(today), "10", "10"))
+    before = ok(officer.get(path))
+    assert numbers(before, "delivery", "score") == (100, 100)
+    # Agreed for three days ago, and it only arrives now.
+    late = buy(supplier_id, "10", "180.50", str(today - timedelta(days=3)), (str(today), "10", "10"))
+    after = ok(officer.get(path))
+    assert (after["orders_due"], after["orders_on_time"]) == (4, 3)
+    assert numbers(after, "delivery", "score") == (75, Decimal("91.3"))
+    newest = ok(officer.get(f"{path}/orders"))["items"]
+    assert [each["po_id"] for each in newest if not each["is_on_time"]] == [late["po_id"]]
+
+
 def test_a_supplier_without_orders_has_an_empty_score(new_supplier, officer):
     score = ok(officer.get(f"/api/suppliers/{new_supplier()}/performance"))
     names = ("score", "delivery", "quality", "cost", "reliability")

@@ -13,6 +13,9 @@ __pycache__/
 node_modules/
 dist/
 
+# The end-to-end test
+frontend/e2e/.results/
+
 # Editors and OS
 .vscode/
 .idea/

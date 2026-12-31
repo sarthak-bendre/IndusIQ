@@ -27,6 +27,10 @@ def create_db_engine(settings: Settings) -> Engine:
         pool_size=settings.db_pool_size,
         max_overflow=0,
         pool_timeout=10,
+        # Rows per trip to Oracle. Reports read thousands, and with the usual 100 the trips took longest.
+        arraysize=1000,
+        # Errors go to the log. The values in them may be names, prices or password hashes.
+        hide_parameters=True,
     )
 
     @event.listens_for(engine, "connect")

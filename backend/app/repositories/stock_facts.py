@@ -6,7 +6,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import and_, case, func, or_, select
-from sqlalchemy.orm import Session, contains_eager
+from sqlalchemy.orm import Session, joinedload
 
 from app.db.types import QUANTITY
 from app.models import (
@@ -124,19 +124,25 @@ def usual_offers(session: Session, material_ids: Collection[int]) -> dict[int, S
         last_sent.c.supplier_id == SupplierMaterial.supplier_id,
         last_sent.c.material_id == SupplierMaterial.material_id,
     )
-    query = (
-        select(SupplierMaterial)
+    best_first = (last_sent.c.sent_at.desc().nulls_last(), SupplierMaterial.unit_price, Supplier.name)
+    ranked = (
+        select(
+            SupplierMaterial.supplier_material_id,
+            func.row_number()
+            .over(partition_by=SupplierMaterial.material_id, order_by=best_first)
+            .label("place"),
+        )
         .join(SupplierMaterial.supplier)
         .outerjoin(last_sent, offer_of)
-        .options(contains_eager(SupplierMaterial.supplier))
         .where(
             SupplierMaterial.material_id.in_(material_ids),
             SupplierMaterial.is_active == True,  # noqa: E712
             Supplier.is_active == True,  # noqa: E712
         )
-        .order_by(last_sent.c.sent_at.desc().nulls_last(), SupplierMaterial.unit_price, Supplier.name)
+        .subquery()
     )
-    offers: dict[int, SupplierMaterial] = {}
-    for offer in session.scalars(query):
-        offers.setdefault(offer.material_id, offer)
-    return offers
+    is_best = and_(
+        ranked.c.supplier_material_id == SupplierMaterial.supplier_material_id, ranked.c.place == 1
+    )
+    query = select(SupplierMaterial).join(ranked, is_best).options(joinedload(SupplierMaterial.supplier))
+    return {offer.material_id: offer for offer in session.scalars(query)}

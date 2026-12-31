@@ -17,6 +17,7 @@ Percent = Annotated[Decimal, Field(ge=0, le=100), AsText]
 Number = Annotated[Decimal, AsText]
 
 MOST_DAYS = 3 * 366
+EARLIEST = date(2000, 1, 1)
 
 
 class Period(BaseModel):
@@ -40,6 +41,9 @@ def read_period(
     from_date: Annotated[date | None, Query(alias="from", description="The first day")] = None,
     to_date: Annotated[date | None, Query(alias="to", description="The last day. Normally today.")] = None,
 ) -> Period:
+    for name, day in (("from", from_date), ("to", to_date)):
+        if day and day < EARLIEST:
+            raise invalid_field(name, "Choose a day after 1999.")
     usual = usual_period(to_date)
     period = Period(from_date=from_date or usual.from_date, to_date=usual.to_date)
     if is_future(period.to_date):

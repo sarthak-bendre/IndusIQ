@@ -8,7 +8,7 @@ from app.models import Material
 from app.repositories import inventory as inventory_repository
 from app.services import boms as bom_service
 from app.services import production_plans as plan_service
-from tests.integration.conftest import error_of, fields_of, ok, refusal, together, unique
+from tests.integration.conftest import day, error_of, fields_of, ok, refusal, together, unique
 
 pytestmark = pytest.mark.integration
 
@@ -16,10 +16,6 @@ PRODUCTS = "/api/products"
 BOMS = "/api/production/boms"
 PLANS = "/api/production/plans"
 SHORTAGES = "/api/production/shortages"
-
-
-def day(days):
-    return str(date.today() + timedelta(days=days))
 
 
 START, DUE = day(21), day(30)

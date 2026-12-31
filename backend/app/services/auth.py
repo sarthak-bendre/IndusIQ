@@ -15,6 +15,7 @@ from app.repositories import audit as audit_repository
 from app.repositories import refresh_tokens, users
 from app.schemas.auth import CurrentUser
 from app.services import audit
+from app.services.login_limit import WRONG_CREDENTIALS, too_many_attempts
 
 LOGIN = "login"
 FAILED = "failed"
@@ -41,7 +42,7 @@ def log_in(session: Session, settings: Settings, email: str, password: str) -> I
         audit.record(session, user_id=None, action=FAILED, entity_type=LOGIN, entity_id=email)
         session.commit()
         # The same answer for a wrong email, a wrong password and a deactivated user.
-        raise AppError("wrong_credentials", "The email or password is not correct.", status_code=401)
+        raise AppError(WRONG_CREDENTIALS, "The email or password is not correct.", status_code=401)
 
     audit.record(session, user_id=user.user_id, action="succeeded", entity_type=LOGIN, entity_id=email)
     refresh_tokens.delete_expired(session, user.user_id, utc_now())
@@ -130,13 +131,7 @@ def _refuse_repeated_failures(session: Session, settings: Settings, email: str) 
     if len(latest) < settings.login_attempt_limit or any(action != FAILED for action, _ in latest):
         return
     _, oldest = latest[-1]
-    seconds = max(1, round((oldest + window - now).total_seconds()))
-    raise AppError(
-        "too_many_attempts",
-        f"Too many failed attempts. Try again in {-(-seconds // 60)} min.",
-        status_code=429,
-        headers={"Retry-After": str(seconds)},
-    )
+    raise too_many_attempts((oldest + window - now).total_seconds())
 
 
 def _issue_tokens(session: Session, settings: Settings, user: User, session_id: str) -> IssuedTokens:

@@ -164,10 +164,16 @@ def test_one_person_cannot_give_both_approvals(submitted, sign_in, change_role, 
 
 
 @pytest.mark.parametrize("role", ["Administrator", "Production Planner", "Store/Warehouse Executive"])
-def test_other_roles_cannot_decide(as_role, submitted, role):
-    requisition = submitted()
-    assert refusal(act(as_role(role), "approve", requisition)) == (403, "not_allowed")
-    assert refusal(act(as_role(role), "reject", requisition, comment="No")) == (403, "not_allowed")
+def test_other_roles_cannot_decide(as_role, admin, officer, submitted, role):
+    requisition, person = submitted(), as_role(role)
+    assert refusal(act(person, "reject", requisition, comment="No")) == (403, "not_allowed")
+    assert refusal(act(person, "approve", requisition)) == (403, "not_allowed")
+    assert read(officer, requisition)["status"] == "submitted"
+    denied = {"user_id": person.user.user_id, "action": "denied", "page_size": 1}
+    (entry,) = ok(admin.get("/api/audit-logs", params=denied))["items"]
+    assert "requisition.approve" in entry["entity_id"]
+    path = f"{PATH}/{requisition['requisition_id']}/approve"
+    assert entry["after_data"]["request"] == f"POST {path}"
 
 
 # At the same time

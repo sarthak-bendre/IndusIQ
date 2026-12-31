@@ -13,8 +13,7 @@ from app.models import AuditLog, PurchaseOrder
 from app.services import assistant
 from app.services.assistant_topics import TOPICS
 from tests.fake_llm import FakeLlm
-from tests.integration.conftest import error_of, ok, refusal, unique
-from tests.integration.test_production import day
+from tests.integration.conftest import error_of, ok, refusal
 
 pytestmark = pytest.mark.integration
 
@@ -309,25 +308,6 @@ def test_why_a_material_runs_short(planner, model, bearing, new_product_plan):
         f"{code} runs short by 20 pcs from {words.day(company_today() + timedelta(days=21))}. "
         "The plans need 60 pcs, and only 40 pcs are usable."
     )
-
-
-@pytest.fixture
-def new_product_plan(planner):
-    """A confirmed plan for a new pump that needs this much of the material."""
-
-    def create(material_id, per_pump, pumps):
-        data = {"product_code": unique("PMP"), "product_name": "Krishna monoblock pump, 50 mm"}
-        product_id = ok(planner.post("/api/products", json=data))["product_id"]
-        lines = [{"material_id": material_id, "quantity_per_unit": per_pump, "scrap_percent": "0"}]
-        data = {"product_id": product_id, "effective_from": day(0), "items": lines}
-        bom = ok(planner.post("/api/production/boms", json=data))
-        ok(planner.post(f"/api/production/boms/{bom['bom_id']}/activate", json={"revision": bom["revision"]}))
-        dates = {"start_date": day(21), "due_date": day(30)}
-        data = {"product_id": product_id, "planned_quantity": pumps, **dates}
-        plan = ok(planner.post("/api/production/plans", json=data))
-        ok(planner.post(f"/api/production/plans/{plan['plan_id']}/confirm", json={"version": plan["version"]}))
-
-    return create
 
 
 def test_a_late_order(manager, model, sent_order, db):

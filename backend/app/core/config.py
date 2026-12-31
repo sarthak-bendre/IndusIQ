@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     # This many failed logins in a row, within this time, block that email for a while.
     login_attempt_limit: int = 5
     login_attempt_minutes: int = 15
+    # The same for one network address. Higher, because a whole office may share one.
+    login_address_limit: int = 50
+    # In bytes. The longest form, an issue of 500 materials, needs less than a tenth of this.
+    request_size_limit: int = 1_000_000
 
     # The assistant's language model. Ollama on this PC needs no key and sends nothing anywhere.
     llm_url: str = "http://127.0.0.1:11434/v1"

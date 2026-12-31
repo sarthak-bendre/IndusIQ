@@ -34,8 +34,10 @@ from app.api import (
 )
 from app.core.config import Settings
 from app.core.errors import ErrorResponse, register_error_handlers
+from app.core.request_size import RequestSizeMiddleware
 from app.db.session import create_db_engine
 from app.integrations.llm import Llm
+from app.services.login_limit import FailedLogins
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -52,14 +54,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="IndusIQ API",
-        version="0.10.0",
+        version="0.11.0",
         lifespan=lifespan,
         responses={"default": {"model": ErrorResponse, "description": "Any error"}},
     )
     app.state.settings = settings
     app.state.llm = llm
+    app.state.failed_logins = FailedLogins(settings.login_address_limit, settings.login_attempt_minutes)
     # Keep loaded values after a commit, so building the response needs no second query.
     app.state.session_factory = sessionmaker(engine, expire_on_commit=False)
+    app.add_middleware(RequestSizeMiddleware, limit=settings.request_size_limit)
     register_error_handlers(app)
     for module in (
         health,

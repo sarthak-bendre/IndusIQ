@@ -19,6 +19,10 @@ from starlette.exceptions import HTTPException
 logger = logging.getLogger(__name__)
 
 REQUEST_ID_HEADER = "X-Request-ID"
+# Answers hold names and prices, so the browser must not keep them, nor take them for another kind of file.
+SAFE_HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+# The driver's code for a number that is too large for Oracle.
+NUMBER_TOO_LARGE = "DPY-4003"
 
 
 class ErrorDetail(BaseModel):
@@ -58,8 +62,8 @@ def invalid_field(field: str, message: str) -> AppError:
     )
 
 
-class RequestIdMiddleware:
-    """Give each request an ID, so an error on screen can be found in the log."""
+class ResponseHeadersMiddleware:
+    """Give each request an ID, so an error on screen can be found in the log, and add the safe headers."""
 
     def __init__(self, app):
         self.app = app
@@ -72,12 +76,12 @@ class RequestIdMiddleware:
         request_id = uuid4().hex
         scope.setdefault("state", {})["request_id"] = request_id
 
-        async def send_with_id(message):
+        async def send_with_headers(message):
             if message["type"] == "http.response.start":
-                MutableHeaders(scope=message)[REQUEST_ID_HEADER] = request_id
+                MutableHeaders(scope=message).update({**SAFE_HEADERS, REQUEST_ID_HEADER: request_id})
             await send(message)
 
-        await self.app(scope, receive, send_with_id)
+        await self.app(scope, receive, send_with_headers)
 
 
 def error_response(
@@ -93,7 +97,7 @@ def error_response(
     return JSONResponse(
         ErrorResponse(error=detail).model_dump(),
         status_code=status_code,
-        headers={**(headers or {}), REQUEST_ID_HEADER: request_id},
+        headers={**(headers or {}), **SAFE_HEADERS, REQUEST_ID_HEADER: request_id},
     )
 
 
@@ -123,6 +127,8 @@ def handle_validation_error(request: Request, error: RequestValidationError) -> 
 
 
 def handle_database_error(request: Request, error: Exception) -> JSONResponse:
+    if driver_code(error) == NUMBER_TOO_LARGE:
+        return error_response(request, 422, "validation_error", "A number is too large.")
     logger.error("request_id=%s database error: %s", request.state.request_id, first_line(error))
     lost_connection = isinstance(error, (OperationalError, InterfaceError, PoolTimeoutError)) or (
         isinstance(error, DBAPIError) and error.connection_invalidated
@@ -140,13 +146,19 @@ def handle_unexpected_error(request: Request, error: Exception) -> JSONResponse:
     return error_response(request, 500, "internal_error", "Something went wrong on the server.")
 
 
+def driver_code(error: Exception) -> str | None:
+    """Such as ORA-00001 or DPY-4003."""
+    details = getattr(getattr(error, "orig", None), "args", None) or (None,)
+    return getattr(details[0], "full_code", None)
+
+
 def first_line(error: Exception) -> str:
     """Database errors carry SQL and help links after the first line."""
     return str(error).split("\n", 1)[0]
 
 
 def register_error_handlers(app: FastAPI) -> None:
-    app.add_middleware(RequestIdMiddleware)
+    app.add_middleware(ResponseHeadersMiddleware)
     app.add_exception_handler(AppError, handle_app_error)
     app.add_exception_handler(HTTPException, handle_http_error)
     app.add_exception_handler(RequestValidationError, handle_validation_error)

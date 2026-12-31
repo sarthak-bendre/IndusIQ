@@ -28,6 +28,11 @@ NEXT_WEEK = str(date.today() + timedelta(days=7))
 TODAY = str(date.today())
 
 
+def day(days):
+    """The day in so many days."""
+    return str(date.today() + timedelta(days=days))
+
+
 def unique(prefix):
     return f"{prefix}-{uuid4().hex[:10]}".upper()
 
@@ -72,7 +77,8 @@ def together(*calls):
 
 @pytest.fixture(scope="session")
 def app_settings():
-    return Settings(db_app_user=TEST_APP, db_owner_user=TEST_OWNER)
+    # All tests share one address, and some of them fail to log in on purpose.
+    return Settings(db_app_user=TEST_APP, db_owner_user=TEST_OWNER, login_address_limit=1000)
 
 
 @pytest.fixture(scope="session")
@@ -323,6 +329,26 @@ def offer(officer):
             **changes,
         }
         return ok(officer.post(f"/api/suppliers/{supplier_id}/materials", json=data))
+
+    return create
+
+
+@pytest.fixture
+def new_product_plan(planner):
+    """A confirmed plan for a new pump that needs this much of the material."""
+
+    def create(material_id, per_pump, pumps):
+        data = {"product_code": unique("PMP"), "product_name": "Krishna monoblock pump, 50 mm"}
+        product_id = ok(planner.post("/api/products", json=data))["product_id"]
+        lines = [{"material_id": material_id, "quantity_per_unit": per_pump, "scrap_percent": "0"}]
+        data = {"product_id": product_id, "effective_from": day(0), "items": lines}
+        bom = ok(planner.post("/api/production/boms", json=data))
+        ok(planner.post(f"/api/production/boms/{bom['bom_id']}/activate", json={"revision": bom["revision"]}))
+        dates = {"start_date": day(21), "due_date": day(30)}
+        data = {"product_id": product_id, "planned_quantity": pumps, **dates}
+        plan = ok(planner.post("/api/production/plans", json=data))
+        path = f"/api/production/plans/{plan['plan_id']}/confirm"
+        return ok(planner.post(path, json={"version": plan["version"]}))
 
     return create
 

@@ -70,6 +70,8 @@ class StockMovement(Base):
             name="reference",
         ),
         Index(None, "material_id", "warehouse_id"),
+        # The order of the movement list. Oracle reads its first page from here instead of sorting all.
+        Index(None, "created_at", "movement_id"),
     )
 
     movement_id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
@@ -85,7 +87,7 @@ class StockMovement(Base):
     # The two rows of a transfer, out and in, share this.
     transfer_group_id: Mapped[str | None] = mapped_column(String(32), index=True)
     performed_by: Mapped[int] = mapped_column(ForeignKey("users.user_id"), index=True)
-    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now, index=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
 
     material: Mapped[Material] = relationship()
     warehouse: Mapped[Warehouse] = relationship()
