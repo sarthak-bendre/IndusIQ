@@ -41,6 +41,11 @@
     outline: 3px solid var(--color-layout);
     outline-offset: 2px;
   }
+
+  /* Edge's own button to show a password, which would cover ours. */
+  ::-ms-reveal {
+    display: none;
+  }
 }
 
 @utility wide-heading {
@@ -76,5 +81,60 @@
 
   @media (prefers-reduced-motion: reduce) {
     animation: none;
+  }
+}
+
+/*
+ * The pump on the login page. It is shown whole first, then comes apart. Typing puts it together again.
+ */
+@utility pump-part {
+  transform: var(--place);
+  transition: transform 900ms cubic-bezier(0.5, 0, 0.1, 1) var(--wait, 300ms);
+
+  @starting-style {
+    transform: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* The whole pump: larger on a small screen, and on a large one lower, clear of the words above it. */
+@utility pump-whole {
+  --whole: translate(600px, 450px) scale(1.7) translate(-634px, -402px);
+  transition: transform 900ms cubic-bezier(0.5, 0, 0.1, 1) 300ms;
+
+  @media (width >= 64rem) {
+    --whole: translate(-60px, 190px);
+  }
+
+  &[data-built='true'] {
+    transform: var(--whole);
+  }
+
+  @starting-style {
+    transform: var(--whole);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* Names appear once the parts have moved away from each other, and disappear at once. */
+@utility pump-fade {
+  transition: opacity 300ms 800ms;
+
+  &.opacity-0 {
+    transition-delay: 0ms;
+  }
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
   }
 }

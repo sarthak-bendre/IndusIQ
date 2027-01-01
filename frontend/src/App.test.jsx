@@ -63,6 +63,18 @@ describe('signing in', () => {
     expect(screen.getByLabelText('Email')).toHaveValue('ketan@example.com');
   });
 
+  test('puts the drawn pump together while the form is filled in', async () => {
+    fakeApi({ 'POST /auth/refresh': SIGNED_OUT });
+    openApp('/login');
+    expect(await screen.findByText('Bearing short')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Email'), 'ketan@example.com');
+    expect(screen.getByText('Bearing ordered')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Password'), 'x');
+    expect(screen.getByText('Ready to build')).toBeInTheDocument();
+    await user.clear(screen.getByLabelText('Password'));
+    expect(screen.getByText('Bearing ordered')).toBeInTheDocument();
+  });
+
   test('continues an earlier session after a page reload', async () => {
     fakeApi({ 'POST /auth/refresh': session(VIEWER) });
     openApp('/');
@@ -106,7 +118,9 @@ test('a role without the permission sees no menu entry and no page, and sends no
   openApp('/admin/users');
   await title('Your role cannot open this page');
   expect(screen.queryByRole('link', { name: 'Administration' })).not.toBeInTheDocument();
-  expect(requests.map(({ name }) => name)).toEqual(['POST /auth/refresh', 'GET /settings/company']);
+  await waitFor(() =>
+    expect(requests.map(({ name }) => name)).toEqual(['POST /auth/refresh', 'GET /settings/company']),
+  );
 });
 
 describe('users', () => {
